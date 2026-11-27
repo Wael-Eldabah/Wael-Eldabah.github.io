@@ -4,18 +4,18 @@ import vm from 'node:vm';
 import { build } from 'esbuild';
 const result = await build({entryPoints:['src/cinematic.js'],bundle:true,format:'iife',globalName:'Cinematic',write:false,define:{'import.meta.url':'"https://portfolio.test/dist/cinematic.js"'}});
 const noop=()=>{};
-function setup(reduced=false) {
+function setup(reduced=false, width=390, connection={}) {
   const frames=new Map(), observers=[], videos=[], events=new Map();let next=0, now=1000;
   const ctx=new Proxy({}, {get:(_,key)=>key.startsWith('create')?()=>({addColorStop:noop}):noop,set:()=>true});
   const makeCanvas=()=>({width:0,height:0,dataset:{},getContext:()=>ctx,setAttribute:noop,getBoundingClientRect:()=>({width:390,height:400}),parentElement:{querySelector:()=>({style:{}}),classList:{add:noop},addEventListener:noop}});
   const canvases=Object.fromEntries(['heroCanvas','orbCanvas','aboutCanvas','researchCanvas','experienceCanvas'].map(id=>[id,makeCanvas()]));
   const document={hidden:false,getElementById:id=>canvases[id],querySelector:()=>({}),addEventListener:(name,fn)=>events.set(name,fn),createElement(type){
     if(type==='canvas')return makeCanvas();
-    const v={setAttribute:noop,addEventListener:noop,paused:true,pause(){this.paused=true;},canPlayType:()=>''};videos.push(v);return v;
+    const v={setAttribute:noop,addEventListener:noop,paused:true,pause(){this.paused=true;},canPlayType:()=>'probably',play(){this.paused=false;return Promise.resolve();}};videos.push(v);return v;
   }};
-  const context=vm.createContext({document,URL,console,navigator:{},devicePixelRatio:2,innerWidth:390,
+  const context=vm.createContext({document,URL,console,navigator:{connection},devicePixelRatio:2,innerWidth:width,
     Image:class{complete=true;naturalWidth=1254;naturalHeight=1254;},
-    matchMedia:q=>({matches:q.includes('reduced-motion')?reduced:false,addEventListener:noop}),
+    matchMedia:q=>({matches:q.includes('reduced-motion') ? reduced : q.includes('max-width') && width<=800,addEventListener:noop}),
     ResizeObserver:class{observe(){}},IntersectionObserver:class{constructor(fn){this.fn=fn;}observe(target){observers.push({target,fn:this.fn});}},
     requestAnimationFrame:fn=>{frames.set(++next,fn);return next;},cancelAnimationFrame:id=>frames.delete(id)
   });
@@ -38,3 +38,15 @@ s.api.controlSculpture({playing:false});s.tick();const focusPaused=focus.dataset
 s.api.setMotion(true);s.tick();s.document.hidden=true;s.events.get('visibilitychange')();assert.equal(s.frames.size,0);
 const r=setup(true);r.tick();r.advance();assert.equal(r.canvases.orbCanvas.dataset.frame,'0');assert.equal(r.frames.size,0);assert.equal(r.api.openSculpture(r.makeCanvas()).playing,false);
 console.log('Passed: 2× scene clock and video rate, 1× override, 2× reset, global/focus pause, paused stage updates, hidden-page pause, reduced motion.');
+
+assert(s.videos[0].src.endsWith('/motion/obsidian-mobile.webm'));
+assert(s.videos[1].src.endsWith('/motion/prism-mobile.webm'));
+assert(s.videos.every(video => video.paused), 'Hidden pages pause native video');
+assert(r.videos.every(video => !video.src), 'Reduced motion skips video sources');
+for (const connection of [{saveData:true}, {effectiveType:'2g'}]) {
+  assert(setup(false,390,connection).videos.every(video => !video.src));
+}
+const desktop=setup(false,1280);
+assert(desktop.videos[0].src.endsWith('/motion/obsidian-desktop.webm'));
+assert(desktop.videos[1].src.endsWith('/motion/prism-desktop.webm'));
+console.log('Passed: native video selection, mobile and desktop sources, reduced motion and data-saving fallback.');

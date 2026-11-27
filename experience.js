@@ -11,9 +11,11 @@ const globalMotion = $('#globalMotion');
 const chapters = [
   ['home', 'INTRODUCTION'], ['work', 'EYEGUARD'], ['credentials', 'CREDENTIALS'],
   ['about', 'THE APPROACH'], ['research', 'UNDER THE SIGNAL'], ['experience', 'EXPERIENCE'],
-  ['cv', 'THE DOSSIER'], ['contact', 'OPEN CHANNEL']
+  ['cv', 'CVs'], ['contact', 'OPEN CHANNEL']
 ].map(([id, name]) => ({ element: document.getElementById(id), id, name }));
-let activeChapter = -1, scrollFrame = 0, crossingTimer = 0;
+const scrollLine = $('#scrollLine');
+const navLinks = $$('.desktop-nav a, .mobile-nav a, .header-cv');
+let activeChapter = -1, scrollFrame = 0;
 // Pause decorative CSS work in sections outside the viewport, as well as canvases.
 const sectionVisibility = new IntersectionObserver(entries => {
   for (const entry of entries) entry.target.classList.toggle('is-offscreen', !entry.isIntersecting);
@@ -21,15 +23,17 @@ const sectionVisibility = new IntersectionObserver(entries => {
 chapters.forEach(({ element }) => sectionVisibility.observe(element));
 function updateChapters() {
   scrollFrame = 0;
+  const viewport = innerHeight;
+  const range = document.documentElement.scrollHeight - viewport;
+  const offset = scrollY;
+  const tops = chapters.map(chapter => chapter.element.getBoundingClientRect().top);
   let current = 0;
-  for (let i = 0; i < chapters.length; i++) {
-    const el = chapters[i].element, r = el.getBoundingClientRect();
-    if (r.top < innerHeight * .38) current = i;
-    if (r.bottom > 0 && r.top < innerHeight) {
-      const progress = Math.max(0, Math.min(1, (innerHeight - r.top) / (innerHeight + r.height)));
-      el.style.setProperty('--chapter-progress', motion && !reduced.matches ? progress.toFixed(3) : '0');
-      if (i === 0) el.style.setProperty('--hero-lift', motion && !reduced.matches ? `${Math.min(23, Math.max(0, -r.top * .04))}px` : '0px');
-    }
+  for (let i = 1; i < tops.length && tops[i] < viewport * .38; i++) current = i;
+  const progress = range > 0 ? Math.min(1, Math.max(0, offset / range)) : 0;
+  scrollLine.style.transform = `scaleX(${progress})`;
+  if (current === 0 || activeChapter === 0) {
+    const lift = motion && !reduced.matches ? Math.min(23, Math.max(0, -tops[0] * .04)) : 0;
+    chapters[0].element.style.setProperty('--hero-lift', `${lift}px`);
   }
   if (current === activeChapter) return;
   activeChapter = current;
@@ -38,7 +42,7 @@ function updateChapters() {
   const next = chapters[(current + 1) % chapters.length];
   $('#nextChapter').href = `#${next.id}`;
   $('#nextChapter').setAttribute('aria-label', `Continue to ${next.name.toLowerCase()}`);
-  $$('.desktop-nav a,.mobile-nav a').forEach(a => {
+  navLinks.forEach(a => {
     const selected = a.hash === `#${chapters[current].id}`;
     a.classList.toggle('is-active', selected);
     if (selected) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
@@ -48,13 +52,6 @@ function updateChapters() {
 function requestChapterUpdate() { if (!scrollFrame) scrollFrame = requestAnimationFrame(updateChapters); }
 addEventListener('scroll', requestChapterUpdate, { passive: true });
 addEventListener('resize', requestChapterUpdate, { passive: true });
-$$('a[href^="#"]').forEach(link => link.addEventListener('click', () => {
-  if (!motion || reduced.matches || link.classList.contains('skip')) return;
-  const wipe = $('.chapter-wipe');
-  wipe.classList.remove('is-crossing');
-  requestAnimationFrame(() => wipe.classList.add('is-crossing'));
-  clearTimeout(crossingTimer); crossingTimer = setTimeout(() => wipe.classList.remove('is-crossing'), 900);
-}));
 $$('.story-grid,.credential-grid,.cv-grid').forEach(grid => [...grid.children].forEach((card, i) => card.style.setProperty('--reveal-delay', `${Math.min(i * 65, 195)}ms`)));
 
 // A small reflective response to a mouse; touch scrolling is never intercepted.
@@ -142,13 +139,19 @@ const canvas = $('#atmosphereCanvas'), ctx = canvas.getContext('2d');
 const ambientRock = new Image(); ambientRock.src = 'assets/obsidian-shard.webp'; ambientRock.addEventListener('load', requestAmbient);
 let frame = 0, lastTime = 0, time = 0, width = 1, height = 1, ratio = 1;
 const particles = Array.from({ length: 52 }, (_, i) => ({ x: ((i * .61803398875) % 1), y: ((i * .41421356237) % 1), depth: .3 + (i % 7) / 10, phase: i * 2.39996 }));
+const smallScreen = matchMedia('(max-width: 800px)');
 function resizeAtmosphere() {
+  stopAmbient();
+  if (smallScreen.matches) {
+    canvas.width = canvas.height = 0;
+    return;
+  }
   width = innerWidth; height = innerHeight; ratio = Math.min(devicePixelRatio || 1, 1.2);
   canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
   requestAmbient(); requestChapterUpdate();
 }
 function stopAmbient() { cancelAnimationFrame(frame); frame = 0; lastTime = 0; }
-function requestAmbient() { if (ctx && !frame && !document.hidden) frame = requestAnimationFrame(drawAtmosphere); }
+function requestAmbient() { if (ctx && !smallScreen.matches && !frame && !document.hidden) frame = requestAnimationFrame(drawAtmosphere); }
 function drawAtmosphere(ms) {
   frame = 0; if (document.hidden || !ctx) return;
   if (motion && lastTime && ms - lastTime < 32) { requestAmbient(); return; }
@@ -180,37 +183,10 @@ function syncMotion() {
 }
 globalMotion.addEventListener('click', () => motionButton.click());
 document.addEventListener('portfolio:motion', syncMotion);
-addEventListener('visibilitychange', () => { document.body.classList.toggle('page-hidden', document.hidden); stopAmbient(); if (!document.hidden) requestAmbient(); });
+document.addEventListener('visibilitychange', () => { document.body.classList.toggle('page-hidden', document.hidden); stopAmbient(); if (!document.hidden) requestAmbient(); });
 addEventListener('resize', resizeAtmosphere, { passive: true });
 reduced.addEventListener('change', syncMotion);
 resizeAtmosphere(); syncMotion(); updateChapters();
-
-// One readable professional dossier; keyboard navigation follows the ARIA tabs pattern.
-const dossierRecords = [
- {key:'industry',name:'Industry',title:'Offensive<br><em>Security.</em>',description:'A focused view of penetration testing, application security and security engineering experience.',tags:['ASSESSMENT','ENGINEERING','REMEDIATION']},
- {key:'research',name:'Research',title:'Security<br><em>Research.</em>',description:'Applied security research, AI-assisted network detection and the technical foundations behind EyeGuard.',tags:['APPLIED RESEARCH','NETWORK DETECTION','AI / ML']},
- {key:'academic',name:'Academic',title:'Academia<br><em>& Teaching.</em>',description:'Teaching, mentoring and a software engineering foundation for academic and instructional opportunities.',tags:['TEACHING','MENTORING','SOFTWARE ENGINEERING']}
-];
-const dossierTabs = $$('[data-cv]');
-function selectDossier(index){
- const record=dossierRecords[index],file=`cv/Wael_El-Dabah_${record.name}_CV.pdf`;
- $('.dossier-browser').dataset.perspective=record.key;
- dossierTabs.forEach((tab,i)=>{tab.setAttribute('aria-selected',String(index===i));tab.tabIndex=index===i?0:-1;});
- $('#dossierPanel').setAttribute('aria-labelledby',`cvTab${index}`);
- $('#dossierKicker').textContent=`0${index+1} / ${record.name.toUpperCase()} PERSPECTIVE`;
- $('#dossierTitle').innerHTML=record.title;$('#dossierDescription').textContent=record.description;
- $('#dossierEdition').textContent=`${record.name.toUpperCase()} / PDF`;
- $('#dossierImage').src=`assets/cv-${record.key}-preview.webp`;$('#dossierImage').alt=`First page of Wael's ${record.key} CV`;
- $('#dossierPreview').setAttribute('aria-label',`Preview ${record.key} CV`);
- ['#dossierPreview','#dossierView','#dossierDownload'].forEach(id=>$(id).href=file);
- $('#dossierTags').replaceChildren(...record.tags.map(text=>{const tag=document.createElement('span');tag.textContent=text;return tag;}));
- $('#dossierPanel').classList.remove('dossier-changing');
- if(motion&&!reduced.matches)requestAnimationFrame(()=>$('#dossierPanel').classList.add('dossier-changing'));
-}
-dossierTabs.forEach((tab,i)=>{
- tab.addEventListener('click',()=>selectDossier(i));
- tab.addEventListener('keydown',e=>{let next;if(e.key==='ArrowRight')next=(i+1)%3;if(e.key==='ArrowLeft')next=(i+2)%3;if(e.key==='Home')next=0;if(e.key==='End')next=2;if(next!==undefined){e.preventDefault();selectDossier(next);dossierTabs[next].focus();}});
-});
 
 // Only continuous ambience accelerates; readable entrances and UI transitions keep their timing.
 function syncAmbientSpeed() {

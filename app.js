@@ -30,7 +30,7 @@ $('#disperseButton').addEventListener('click', e => {
 // Keep the readable HTML and environment available before loading any 3D code.
 let scenesPromise;
 const loadScenes = () => scenesPromise ||= (async () => {
-  try { sceneModule = await import('./dist/cinematic.js?v=8.4'); sceneModule.initScenes(); sceneModule.setMotion(playing); sceneModule.setSpread(dispersed); }
+  try { sceneModule = await import('./dist/cinematic.js?v=8.5'); sceneModule.initScenes(); sceneModule.setMotion(playing); sceneModule.setSpread(dispersed); }
   catch (e) { $('#disperseButton').hidden = true; $('.scene-caption').textContent = 'OBSIDIAN / VIOLET / MINT'; console.warn('Artwork fallback active.', e.message); }
 })();
 if ('requestIdleCallback' in window) requestIdleCallback(loadScenes, { timeout: 600 }); else setTimeout(loadScenes, 60);
@@ -46,11 +46,6 @@ const portrait = $('.portrait-image');
 portrait.addEventListener('error', () => portrait.classList.add('is-unavailable'));
 if (portrait.complete && !portrait.naturalWidth) portrait.classList.add('is-unavailable');
 
-let scrollFrame = 0;
-addEventListener('scroll', () => {
-  if (scrollFrame) return;
-  scrollFrame = requestAnimationFrame(() => { const range = document.documentElement.scrollHeight - innerHeight; $('#scrollLine').style.width = `${range > 0 ? scrollY / range * 100 : 0}%`; scrollFrame = 0; });
-}, { passive: true });
 const reveal = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('revealed'); reveal.unobserve(e.target); } }), { threshold: .05, rootMargin: '80px' });
 $$('.reveal').forEach(el => reveal.observe(el));
 
@@ -133,7 +128,7 @@ function drawRadar(ms) {
   if (playing) radarFrame = requestAnimationFrame(drawRadar);
 }
 new IntersectionObserver(([e]) => { radarVisible = e.isIntersecting; if (radarVisible) startRadar(); else { cancelAnimationFrame(radarFrame); radarFrame = 0; radarLast = 0; } }).observe(radarCanvas);
-addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(radarFrame); radarFrame = 0; radarLast = 0; } else startRadar(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(radarFrame); radarFrame = 0; radarLast = 0; } else startRadar(); });
 
 // The same solid sculpture, isolated from the background site's motion state.
 const modal = $('#dimensionModal'), sculptureStage = $('#sculptureStage');

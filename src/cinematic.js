@@ -29,25 +29,15 @@ for(const [type,name] of [['hero','obsidian'],['orb','prism']]){
   });
   video.addEventListener('error',()=>{entry.failed=true;entry.ready=false;video.pause();for(const view of views)if(view.type===type)view.request();});
 }
-let motionManifest;
-async function loadVideo(entry,variant){
- try{
-  motionManifest ||= fetch(asset('motion/manifest.json')).then(r=>{if(!r.ok)throw Error('Media manifest');return r.json();});
-  const manifest=await motionManifest, spec=manifest[`${entry.name}-${variant}`];
-  if(!spec?.parts?.length)throw Error('No motion source for this scene');
-  const parts=await Promise.all(spec.parts.map(async part=>{const r=await fetch(asset(`motion/${part}`));if(!r.ok)throw Error('Media segment');return r.arrayBuffer();}));
-  const blob=new Blob(parts,{type:'video/webm; codecs="vp9"'});
-  if(blob.size!==spec.bytes)throw Error('Incomplete video');
-  entry.url=URL.createObjectURL(blob);entry.video.src=entry.url;entry.video.load();syncMedia();
- }catch{entry.failed=true;entry.ready=false;}
-}
 function syncMedia(){
   for(const [type,entry]of Object.entries(media)){
     const active=!document.hidden&&(focus.open?type==='hero'&&focus.playing:!modalOpen&&playing&&views.some(v=>v.type===type&&v.visible));
-    if(active&&!entry.requested&&!entry.failed&&!navigator.connection?.saveData&&entry.video.canPlayType('video/webm; codecs="vp9"')){
-      entry.requested=true;
-      const size=matchMedia('(max-width:800px)').matches?'mobile-':'';
-      loadVideo(entry,size?'mobile':'desktop');
+    const connection = navigator.connection;
+    const conserveData = connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType);
+    if (active && !entry.requested && !entry.failed && !conserveData && entry.video.canPlayType('video/webm; codecs="vp9"')) {
+      const variant = matchMedia('(max-width: 800px)').matches ? 'mobile' : 'desktop';
+      entry.requested = true;
+      entry.video.src = asset(`motion/${entry.name}-${variant}.webm`);
     }
     entry.video.playbackRate=focus.open?focus.speed:DEFAULT_MOTION_SPEED;
     if(active&&entry.requested&&!entry.failed){if(entry.video.paused)entry.video.play().catch(()=>{});}
@@ -75,9 +65,19 @@ class CinematicScene {
     parent.addEventListener('pointerleave',()=>{this.mx=0;this.my=0;if(playing)this.request();});
     this.resize();if(!isFocus)views.push(this);
   }
-  resize(){const r=this.canvas.getBoundingClientRect();this.w=r.width;this.h=r.height;this.dpr=Math.min(devicePixelRatio||1,innerWidth<=800?2:2.25,2300/Math.max(1,r.width,r.height));this.canvas.width=Math.round(this.w*this.dpr);this.canvas.height=Math.round(this.h*this.dpr);this.canvas.dataset.ratio=this.dpr.toFixed(2);}
+  resize() {
+    const {width, height} = this.canvas.getBoundingClientRect();
+    this.w = width;
+    this.h = height;
+    this.dpr = Math.min(devicePixelRatio || 1, innerWidth <= 800 ? 1.5 : 2, 2300 / Math.max(1, width, height));
+    const pixelWidth = Math.round(width * this.dpr);
+    const pixelHeight = Math.round(height * this.dpr);
+    if (this.canvas.width !== pixelWidth) this.canvas.width = pixelWidth;
+    if (this.canvas.height !== pixelHeight) this.canvas.height = pixelHeight;
+    this.canvas.dataset.ratio = this.dpr.toFixed(2);
+  }
   stop(){cancelAnimationFrame(this.frame);this.frame=0;this.last=0;}
-  request(){if(!this.frame&&!document.hidden&&(this.isFocus?focus.open:!modalOpen))this.frame=requestAnimationFrame(t=>this.draw(t));}
+  request(){if(this.visible&&!this.frame&&!document.hidden&&(this.isFocus?focus.open:!modalOpen))this.frame=requestAnimationFrame(t=>this.draw(t));}
   sprite(c,img,x,y,w,h,angle=0,alpha=1){c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha=alpha;c.drawImage(img,-w/2,-h/2,w,h);c.restore();}
   light(c,x,y,r,color,strength){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${color},${strength})`);g.addColorStop(.23,`rgba(${color},${strength*.32})`);g.addColorStop(1,`rgba(${color},0)`);c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);}
   draw(ms){
@@ -124,7 +124,7 @@ class CinematicScene {
       for(let k=0;k<rings;k++){
         const tilt=[-.29,.3][k]+Math.sin(t*.11+k)*.025,rx=side*(this.type==='orb'?.47:.49),ry=rx*(k?.25:.22),a0=front?Math.PI:0;
         const point=a=>{const x=Math.cos(a)*rx,y=Math.sin(a)*ry;return[cx+x*Math.cos(tilt)-y*Math.sin(tilt),cy+x*Math.sin(tilt)+y*Math.cos(tilt)];};
-        c.beginPath();for(let n=0;n<=80;n++){const p=point(a0+n/80*Math.PI);if(n)c.lineTo(...p);else c.moveTo(...p);}
+        c.beginPath();c.ellipse(cx,cy,rx,ry,tilt,a0,a0+Math.PI);
         c.strokeStyle=k?'rgba(151,255,227,.43)':'rgba(185,137,255,.5)';c.lineWidth=.85;c.stroke();
         const a=(t*(k?.22:.18)+k*2.4)%(Math.PI*2);if((a>=Math.PI)===front){const p=point(a);this.light(c,p[0],p[1],10,k?'151,255,227':'185,137,255',.7);}
       }

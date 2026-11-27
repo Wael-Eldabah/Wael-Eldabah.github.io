@@ -26,17 +26,24 @@ for (const [, url] of html.matchAll(/href="([^"]+\.css[^\"]*)"/g)) {
 assert(!html.includes('fonts.googleapis.com'), 'Fonts must be local');
 assert(html.includes('refinement.css?v=8.4.1'), 'Missing current design refinements');
 for (const family of ['DM Serif Display', 'DM Sans', 'DM Mono', 'Allura']) assert(read('fonts.css').includes(family));
-const manifest = JSON.parse(read('assets/motion/manifest.json'));
-for (const [name, spec] of Object.entries(manifest)) {
-  const data = Buffer.concat(spec.parts.map(part => readFileSync(resolve(root, 'assets/motion', part))));
-  assert.equal(data.length, spec.bytes, `Truncated ${name}`);
-  assert.equal(data.subarray(0, 4).toString('hex'), '1a45dfa3', `Invalid WebM ${name}`);
+for (const name of ['obsidian', 'prism']) {
+  for (const variant of ['desktop', 'mobile']) {
+    const video = readFileSync(resolve(root, `assets/motion/${name}-${variant}.webm`));
+    assert.equal(video.subarray(0, 4).toString('hex'), '1a45dfa3', `Invalid WebM: ${name} ${variant}`);
+  }
 }
-assert.notDeepEqual(manifest['obsidian-desktop'].parts, manifest['obsidian-mobile'].parts, 'Desktop must have its full-resolution source');
-for (const kind of ['Industry', 'Research', 'Academic']) {
-  assert.equal(readFileSync(resolve(root, `cv/Wael_El-Dabah_${kind}_CV.pdf`)).subarray(0, 4).toString(), '%PDF');
+const cvSection = html.match(/<section[^>]+id="cv"[\s\S]*?<\/section>/)[0];
+const editions = [...cvSection.matchAll(/<article\b([\s\S]*?)<\/article>/g)];
+assert.equal(editions.length, 2, 'Both CV editions must be available without JavaScript');
+for (const [i, kind] of ['Industry', 'Academic'].entries()) {
+  const path = `cv/Wael_El-Dabah_${kind}_CV.pdf`;
+  const links = [...editions[i][0].matchAll(/<a href="([^"?]+)(?:\?[^"]*)?"([^>]*)>/g)];
+  assert.equal(links.length, 2);
+  assert(links.every(link => link[1] === path));
+  assert(!links[0][2].includes('download=') && links[1][2].includes('download='));
+  assert.equal(readFileSync(resolve(root, path)).subarray(0, 4).toString(), '%PDF');
 }
-console.log(`Verified ${references} local references, ${ids.length} unique IDs, 4 complete motion variants, 4 font families and 3 CV PDFs.`);
+console.log(`Verified ${references} local references, ${ids.length} unique IDs, 4 motion videos, 4 font families and both CV editions.`);
 
 for (const [key, record] of Object.entries(credentials)) {
   assert(html.includes(`data-credential="${key}"`), `Missing credential trigger: ${key}`);
