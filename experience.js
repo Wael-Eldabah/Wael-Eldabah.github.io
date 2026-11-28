@@ -6,21 +6,23 @@ const $$ = s => [...document.querySelectorAll(s)];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 let motion = !document.body.classList.contains('motion-paused');
-const motionButton = $('#motionButton');
-const globalMotion = $('#globalMotion');
+const motionButton = $('#globalMotion');
+
 const chapters = [
   ['home', 'INTRODUCTION'], ['work', 'EYEGUARD'], ['credentials', 'CREDENTIALS'],
-  ['about', 'THE APPROACH'], ['research', 'UNDER THE SIGNAL'], ['experience', 'EXPERIENCE'],
+  ['about', 'APPROACH'], ['research', 'RESEARCH'], ['experience', 'EXPERIENCE'],
   ['cv', 'CVs'], ['contact', 'OPEN CHANNEL']
 ].map(([id, name]) => ({ element: document.getElementById(id), id, name }));
 const scrollLine = $('#scrollLine');
 const navLinks = $$('.desktop-nav a, .mobile-nav a, .header-cv');
 let activeChapter = -1, scrollFrame = 0;
 // Pause decorative CSS work in sections outside the viewport, as well as canvases.
-const sectionVisibility = new IntersectionObserver(entries => {
-  for (const entry of entries) entry.target.classList.toggle('is-offscreen', !entry.isIntersecting);
-}, { rootMargin: '80px' });
-chapters.forEach(({ element }) => sectionVisibility.observe(element));
+if ('IntersectionObserver' in window) {
+  const sectionVisibility = new IntersectionObserver(entries => {
+    for (const entry of entries) entry.target.classList.toggle('is-offscreen', !entry.isIntersecting);
+  }, {rootMargin: '80px'});
+  chapters.forEach(({element}) => sectionVisibility.observe(element));
+}
 function updateChapters() {
   scrollFrame = 0;
   const viewport = innerHeight;
@@ -37,9 +39,10 @@ function updateChapters() {
   }
   if (current === activeChapter) return;
   activeChapter = current;
-  $('#chapterNumber').textContent = String(current + 1).padStart(2, '0');
-  $('#chapterName').textContent = chapters[current].name;
-  const next = chapters[(current + 1) % chapters.length];
+  const nextIndex = (current + 1) % chapters.length;
+  const next = chapters[nextIndex];
+  $('#chapterNumber').textContent = String(nextIndex + 1).padStart(2, '0');
+  $('#chapterName').textContent = next.id === 'home' ? 'Back to top' : next.name;
   $('#nextChapter').href = `#${next.id}`;
   $('#nextChapter').setAttribute('aria-label', `Continue to ${next.name.toLowerCase()}`);
   navLinks.forEach(a => {
@@ -52,30 +55,68 @@ function updateChapters() {
 function requestChapterUpdate() { if (!scrollFrame) scrollFrame = requestAnimationFrame(updateChapters); }
 addEventListener('scroll', requestChapterUpdate, { passive: true });
 addEventListener('resize', requestChapterUpdate, { passive: true });
-$$('.story-grid,.credential-grid,.cv-grid').forEach(grid => [...grid.children].forEach((card, i) => card.style.setProperty('--reveal-delay', `${Math.min(i * 65, 195)}ms`)));
+$$('.story-grid,.resume-options,.experience-list').forEach(grid => [...grid.children].forEach((card, i) => card.style.setProperty('--reveal-delay', `${Math.min(i * 65, 195)}ms`)));
 
-// A small reflective response to a mouse; touch scrolling is never intercepted.
-$$('[data-tilt]').forEach(card => {
-  let pending = 0, last;
-  card.addEventListener('pointermove', e => {
-    if (!motion || reduced.matches || !finePointer.matches || e.pointerType !== 'mouse') return;
-    last = { x: e.clientX, y: e.clientY };
-    if (pending) return;
-    pending = requestAnimationFrame(() => {
-      pending = 0;
-      if (!motion || reduced.matches) return;
-      const r = card.getBoundingClientRect();
-      const x = (last.x - r.left) / r.width, y = (last.y - r.top) / r.height;
-      card.style.setProperty('--rx', `${(0.5 - y) * 5}deg`);
-      card.style.setProperty('--ry', `${(x - .5) * 6}deg`);
-      card.style.setProperty('--hx', `${x * 100}%`); card.style.setProperty('--hy', `${y * 100}%`);
-    });
+// The target geometry is sampled on entry. Each active surface owns a finite easing loop.
+const resetPointers = [];
+for (const surface of $$('[data-tilt], .exam-card, .training-tile, .resume-option, .mint-button')) {
+  let frame = 0, last = 0, bounds;
+  let x = 0, y = 0, targetX = 0, targetY = 0;
+  const magnetic = surface.classList.contains('mint-button');
+  function paint() {
+    surface.style.setProperty('--hx', (50 + x * 50) + '%');
+    surface.style.setProperty('--hy', (50 + y * 50) + '%');
+    if (surface.hasAttribute('data-tilt')) {
+      surface.style.setProperty('--rx', (-y * 2.3) + 'deg');
+      surface.style.setProperty('--ry', (x * 2.8) + 'deg');
+    }
+    if (magnetic) {
+      surface.style.setProperty('--pull-x', (x * 5) + 'px');
+      surface.style.setProperty('--pull-y', (y * 5) + 'px');
+    }
+  }
+  function settle(ms) {
+    frame = 0;
+    const dt = last ? Math.min(ms - last, 50) : 16.7;
+    const blend = 1 - Math.exp(-dt / 105);
+    last = ms;
+    x += (targetX - x) * blend;
+    y += (targetY - y) * blend;
+    if (Math.hypot(targetX - x, targetY - y) < .004) {
+      x = targetX; y = targetY; last = 0;
+    } else frame = requestAnimationFrame(settle);
+    paint();
+  }
+  function schedule() { if (!frame) frame = requestAnimationFrame(settle); }
+  surface.addEventListener('pointerenter', e => {
+    if (e.pointerType === 'mouse' && finePointer.matches) bounds = surface.getBoundingClientRect();
+  });
+  surface.addEventListener('pointermove', e => {
+    if (!bounds || !motion || reduced.matches || !finePointer.matches || e.pointerType !== 'mouse') return;
+    targetX = Math.max(-1, Math.min(1, 2 * (e.clientX - bounds.left) / bounds.width - 1));
+    targetY = Math.max(-1, Math.min(1, 2 * (e.clientY - bounds.top) / bounds.height - 1));
+    if (magnetic) {
+      const length = Math.max(1, Math.hypot(targetX, targetY));
+      targetX /= length; targetY /= length;
+    }
+    schedule();
   }, { passive: true });
-  card.addEventListener('pointerleave', () => { cancelAnimationFrame(pending); pending = 0; card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg'); });
-});
+  surface.addEventListener('pointerleave', () => {
+    bounds = null; targetX = targetY = 0;
+    if (x || y || frame) schedule();
+  });
+  resetPointers.push(() => {
+    cancelAnimationFrame(frame); frame = last = x = y = targetX = targetY = 0;
+    paint();
+  });
+}
 document.addEventListener('portfolio:stage', e => {
-  const detail = $('#researchDetail'); detail.classList.remove('is-changing');
-  if (motion && !reduced.matches) requestAnimationFrame(() => detail.classList.add('is-changing'));
+  const detail = $('#researchDetail');
+  if (motion && !reduced.matches && detail.animate) {
+    detail.getAnimations().forEach(animation => animation.cancel());
+    detail.animate([{ opacity: .8, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 220, easing: 'ease-out' });
+  }
   $('.research-orbit').dataset.stage = e.detail.index;
 });
 
@@ -130,7 +171,8 @@ for (const [id,direction] of [['#trainingPrevious',-1],['#trainingNext',1]]) $(i
   trainingGallery.scrollBy({left: direction * Math.max(140, trainingGallery.clientWidth * .78), behavior: motion && !reduced.matches ? 'smooth' : 'auto'});
 });
 trainingGallery.addEventListener('scroll', updateTrainingScroll, {passive:true});
-new ResizeObserver(updateTrainingScroll).observe(trainingGallery);
+if ('ResizeObserver' in window) new ResizeObserver(updateTrainingScroll).observe(trainingGallery);
+else addEventListener('resize', updateTrainingScroll, {passive:true});
 requestAnimationFrame(updateTrainingScroll);
 
 // A low-resolution atmosphere: projected geometric fragments, dust, and signal paths.
@@ -154,9 +196,9 @@ function stopAmbient() { cancelAnimationFrame(frame); frame = 0; lastTime = 0; }
 function requestAmbient() { if (ctx && !smallScreen.matches && !frame && !document.hidden) frame = requestAnimationFrame(drawAtmosphere); }
 function drawAtmosphere(ms) {
   frame = 0; if (document.hidden || !ctx) return;
-  if (motion && lastTime && ms - lastTime < 32) { requestAmbient(); return; }
-  const dt = lastTime ? Math.min(ms - lastTime, 80) : 16; lastTime = ms;
-  if (motion) time += dt * .001 * DEFAULT_MOTION_SPEED;
+  const dt = lastTime ? Math.min((ms - lastTime) / 1000, .05) : 0;
+  lastTime = ms;
+  if (motion) time += dt * DEFAULT_MOTION_SPEED;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
   const t = time, offset = scrollY * .035;
   for (const p of particles) {
@@ -176,12 +218,11 @@ function drawAtmosphere(ms) {
 }
 function syncMotion() {
   motion = !document.body.classList.contains('motion-paused');
-  globalMotion.textContent = motion ? 'Ⅱ' : '▷'; globalMotion.setAttribute('aria-pressed', String(!motion));
-  globalMotion.setAttribute('aria-label', motion ? 'Pause site animation' : 'Play site animation');
-  if (!motion) $$('[data-tilt]').forEach(card => { card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg'); });
+  if (!motion) $('#researchDetail').getAnimations?.().forEach(animation => animation.cancel());
+  if (!motion || reduced.matches) resetPointers.forEach(reset => reset());
   stopAmbient(); requestAmbient(); requestChapterUpdate();
 }
-globalMotion.addEventListener('click', () => motionButton.click());
+
 document.addEventListener('portfolio:motion', syncMotion);
 document.addEventListener('visibilitychange', () => { document.body.classList.toggle('page-hidden', document.hidden); stopAmbient(); if (!document.hidden) requestAmbient(); });
 addEventListener('resize', resizeAtmosphere, { passive: true });

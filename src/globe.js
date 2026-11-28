@@ -45,7 +45,91 @@ for (const [j, [lon, lat]] of cities.entries()) for (let i=0; i<18; i++) {
   const a=i*2.39996+j, radius=.16+Math.sqrt(i)*.14;
   cityLights.push(vector([lon+Math.cos(a)*radius,lat+Math.sin(a)*radius*.6]));
 }
-export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, compact = false) {
+const plateCache = new WeakMap();
+function makeLayer(w, h, dpr) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w*dpr));
+  canvas.height = Math.max(1, Math.round(h*dpr));
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {canvas, ctx};
+}
+  function drawOrbit(ctx, cx, cy, r, color, compact, front) {
+    for (let k = 0; k < (compact ? 1 : 2); k++) {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(k ? .37 : -.38);
+      ctx.beginPath(); ctx.ellipse(0, 0, r * (k ? 1.3 : 1.43), r * .28, 0, front ? 0 : Math.PI, front ? Math.PI : TAU);
+      ctx.strokeStyle = k ? 'rgba(187,149,255,.48)' : `rgba(${color},${front ? .65 : .24})`;
+      ctx.lineWidth = front ? 1 : .65; ctx.stroke(); ctx.restore();
+    }
+  }
+
+function buildPlates(target, w, h, dpr, cx, cy, r, color, compact) {
+  const back = makeLayer(w,h,dpr);
+  const front = makeLayer(w,h,dpr);
+  {
+    const ctx = back.ctx;
+  const light = (x, y, radius, rgb, opacity) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    g.addColorStop(0, `rgba(${rgb},${opacity})`); g.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = g; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  };
+
+    light(cx-r*.2,cy,r*1.6,'105,66,210',.2);
+    light(cx+r*.65,cy-r*.5,r*.9,color,.1);
+  // Instrument ring and atmosphere sit behind the solid sphere.
+  if (!compact) {
+    for (let i=0;i<72;i++) {
+      const a=i/72*TAU, inner=r*1.15, outer=r*(i%6 ? 1.163 : 1.19);
+      ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*inner,cy+Math.sin(a)*inner);ctx.lineTo(cx+Math.cos(a)*outer,cy+Math.sin(a)*outer);
+      ctx.strokeStyle=i%6?'rgba(160,190,222,.17)':'rgba(175,218,237,.42)';ctx.lineWidth=.6;ctx.stroke();
+    }
+  }
+  drawOrbit(ctx,cx,cy,r,color,compact,false);
+  const atmosphere=ctx.createRadialGradient(cx,cy,r*.96,cx,cy,r*1.095);
+  atmosphere.addColorStop(0,`rgba(${color},.01)`);atmosphere.addColorStop(.35,`rgba(${color},.20)`);atmosphere.addColorStop(.65,'rgba(112,100,237,.10)');atmosphere.addColorStop(1,'rgba(95,150,220,0)');
+  ctx.fillStyle=atmosphere;ctx.beginPath();ctx.arc(cx,cy,r*1.095,0,TAU);ctx.fill();
+  const ocean = ctx.createRadialGradient(cx - r * .38, cy - r * .5, r * .02, cx, cy, r * 1.15);
+  ocean.addColorStop(0, '#234659'); ocean.addColorStop(.3, '#102338'); ocean.addColorStop(.64, '#09122a'); ocean.addColorStop(1, '#01030a');
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fillStyle = ocean; ctx.fill();
+
+  }
+  {
+    const ctx = front.ctx;
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,TAU); ctx.clip();
+  const sheen=ctx.createRadialGradient(cx-r*.4,cy-r*.5,0,cx-r*.3,cy-r*.35,r*.92);
+  sheen.addColorStop(0,'rgba(207,251,255,.17)');sheen.addColorStop(.5,'rgba(106,205,226,.035)');sheen.addColorStop(1,'rgba(50,87,112,0)');
+  ctx.fillStyle=sheen;ctx.fillRect(cx-r,cy-r,r*2,r*2);
+  const shadow = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+  shadow.addColorStop(0, 'rgba(187,245,255,.07)'); shadow.addColorStop(.52, 'rgba(11,10,29,0)'); shadow.addColorStop(1, 'rgba(2,3,14,.72)');
+  ctx.fillStyle = shadow; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+  }
+  const ctx = target;
+  const surface=ctx.createLinearGradient(cx-r,cy-r,cx+r*.7,cy+r);
+  surface.addColorStop(0,'#77aaa9');surface.addColorStop(.32,'#305e68');surface.addColorStop(.64,'#183445');surface.addColorStop(1,'#101c36');
+
+  const rim = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+  rim.addColorStop(0, '#e4fffa'); rim.addColorStop(.35, '#7ce5d4'); rim.addColorStop(.65, '#587994'); rim.addColorStop(1, '#c8a3ff');
+
+  return { back:back.canvas, front:front.canvas, surface, rim, glows:new Map() };
+}
+function drawGlow(ctx, plates, x, y, radius, rgb, opacity) {
+  const key = String(rgb);
+  let glow = plates.glows.get(key);
+  if (!glow) {
+    const tile = makeLayer(64,64,1);
+    const gradient = tile.ctx.createRadialGradient(32,32,0,32,32,32);
+    gradient.addColorStop(0,'rgb('+rgb+')');
+    gradient.addColorStop(1,'rgba('+rgb+',0)');
+    tile.ctx.fillStyle = gradient; tile.ctx.fillRect(0,0,64,64);
+    glow = tile.canvas; plates.glows.set(key,glow);
+  }
+  ctx.save(); ctx.globalAlpha = opacity;
+  ctx.drawImage(glow,x-radius,y-radius,radius*2,radius*2);
+  ctx.restore();
+}
+
+export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, compact = false, dpr = 1) {
   const r = Math.min(w * .35, h * (compact ? .44 : .36)), cx = w * .5, cy = h * (compact ? .51 : .48);
   const yaw = -.35 + time * .1 + px * .13, pitch = .22 + py * .08;
   const ca = Math.cos(yaw), sa = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -64,43 +148,21 @@ export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, 
     }
     ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke();
   };
-  const light = (x, y, radius, rgb, opacity) => {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    g.addColorStop(0, `rgba(${rgb},${opacity})`); g.addColorStop(1, `rgba(${rgb},0)`);
-    ctx.fillStyle = g; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-  };
-  ctx.save();
-  light(cx - r * .2, cy, r * 1.6, '105,66,210', .2);
-  light(cx + r * .65, cy - r * .5, r * .9, color, .1);
-  const orbit = front => {
-    for (let k = 0; k < (compact ? 1 : 2); k++) {
-      ctx.save(); ctx.translate(cx, cy); ctx.rotate(k ? .37 : -.38);
-      ctx.beginPath(); ctx.ellipse(0, 0, r * (k ? 1.3 : 1.43), r * .28, 0, front ? 0 : Math.PI, front ? Math.PI : TAU);
-      ctx.strokeStyle = k ? 'rgba(187,149,255,.48)' : `rgba(${color},${front ? .65 : .24})`;
-      ctx.lineWidth = front ? 1 : .65; ctx.stroke(); ctx.restore();
-    }
-  };
-  // Instrument ring and atmosphere sit behind the solid sphere.
-  if (!compact) {
-    for (let i=0;i<72;i++) {
-      const a=i/72*TAU, inner=r*1.15, outer=r*(i%6 ? 1.163 : 1.19);
-      ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*inner,cy+Math.sin(a)*inner);ctx.lineTo(cx+Math.cos(a)*outer,cy+Math.sin(a)*outer);
-      ctx.strokeStyle=i%6?'rgba(160,190,222,.17)':'rgba(175,218,237,.42)';ctx.lineWidth=.6;ctx.stroke();
-    }
+  const key = [w,h,dpr,stage,compact].join('/');
+  let plates = plateCache.get(ctx);
+  if (plates?.key !== key) {
+    plates = buildPlates(ctx,w,h,dpr,cx,cy,r,color,compact);
+    plates.key = key;
+    plateCache.set(ctx,plates);
   }
-  orbit(false);
-  const atmosphere=ctx.createRadialGradient(cx,cy,r*.96,cx,cy,r*1.095);
-  atmosphere.addColorStop(0,`rgba(${color},.01)`);atmosphere.addColorStop(.35,`rgba(${color},.20)`);atmosphere.addColorStop(.65,'rgba(112,100,237,.10)');atmosphere.addColorStop(1,'rgba(95,150,220,0)');
-  ctx.fillStyle=atmosphere;ctx.beginPath();ctx.arc(cx,cy,r*1.095,0,TAU);ctx.fill();
-  const ocean = ctx.createRadialGradient(cx - r * .38, cy - r * .5, r * .02, cx, cy, r * 1.15);
-  ocean.addColorStop(0, '#234659'); ocean.addColorStop(.3, '#102338'); ocean.addColorStop(.64, '#09122a'); ocean.addColorStop(1, '#01030a');
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fillStyle = ocean; ctx.fill();
+  const light = (x,y,radius,rgb,opacity) => drawGlow(ctx,plates,x,y,radius,rgb,opacity);
+  ctx.save();
+  ctx.drawImage(plates.back,0,0,w,h);
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,TAU);
   ctx.save(); ctx.clip();
   projection.translate([cx,cy]).scale(r).rotate([yaw/RAD,-pitch/RAD,0]);
   geographicPath.context(ctx);
-  const surface=ctx.createLinearGradient(cx-r,cy-r,cx+r*.7,cy+r);
-  surface.addColorStop(0,'#77aaa9');surface.addColorStop(.32,'#305e68');surface.addColorStop(.64,'#183445');surface.addColorStop(1,'#101c36');
-  ctx.beginPath();geographicPath(geography);ctx.fillStyle=surface;ctx.fill();
+  ctx.beginPath();geographicPath(geography);ctx.fillStyle=plates.surface;ctx.fill();
   ctx.strokeStyle='rgba(188,247,238,.55)';ctx.lineWidth=compact?.5:.65;ctx.stroke();
   for (const circle of grid) line(circle, 'rgba(137,187,223,.12)', .5);
   for (const point of dots) {
@@ -114,15 +176,9 @@ export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, 
     const p=project(point);if(p.z<.04)continue;
     ctx.fillStyle=`rgba(255,214,161,${.32+p.z*.48})`;ctx.fillRect(p.x,p.y,compact?.6:.85,compact?.6:.85);
   }
-  const sheen=ctx.createRadialGradient(cx-r*.4,cy-r*.5,0,cx-r*.3,cy-r*.35,r*.92);
-  sheen.addColorStop(0,'rgba(207,251,255,.17)');sheen.addColorStop(.5,'rgba(106,205,226,.035)');sheen.addColorStop(1,'rgba(50,87,112,0)');
-  ctx.fillStyle=sheen;ctx.fillRect(cx-r,cy-r,r*2,r*2);
-  const shadow = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-  shadow.addColorStop(0, 'rgba(187,245,255,.07)'); shadow.addColorStop(.52, 'rgba(11,10,29,0)'); shadow.addColorStop(1, 'rgba(2,3,14,.72)');
-  ctx.fillStyle = shadow; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.restore();
-  const rim = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-  rim.addColorStop(0, '#e4fffa'); rim.addColorStop(.35, '#7ce5d4'); rim.addColorStop(.65, '#587994'); rim.addColorStop(1, '#c8a3ff');
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.strokeStyle = rim; ctx.lineWidth = compact ? .9 : 1.4; ctx.stroke();
+  ctx.restore();
+  ctx.drawImage(plates.front,0,0,w,h);
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.strokeStyle = plates.rim; ctx.lineWidth = compact ? .9 : 1.4; ctx.stroke();
   if (!compact) {
     // A faceted glass perimeter carries the material language of the obsidian scene.
     for (let i = 0; i < 16; i++) {
@@ -153,7 +209,7 @@ export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, 
     ctx.beginPath(); ctx.arc(p.x, p.y, 5 + (Math.sin(time * 1.6 + i) + 1) * 2, 0, TAU);
     ctx.strokeStyle = `rgba(${color},.3)`; ctx.lineWidth = .65; ctx.stroke();
   });
-  orbit(true);
+  drawOrbit(ctx,cx,cy,r,color,compact,true);
   // A restrained location callout tracks the Cairo hub on the front hemisphere.
   const cairo=project(hubs[0]);
   if(!compact && w>280 && cairo.z>.35){

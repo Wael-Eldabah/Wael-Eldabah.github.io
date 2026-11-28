@@ -6,7 +6,8 @@ const result = await build({entryPoints:['src/cinematic.js'],bundle:true,format:
 const noop=()=>{};
 function setup(reduced=false, width=390, connection={}) {
   const frames=new Map(), observers=[], videos=[], events=new Map();let next=0, now=1000;
-  const ctx=new Proxy({}, {get:(_,key)=>key.startsWith('create')?()=>({addColorStop:noop}):noop,set:()=>true});
+  let clips=0;
+  const ctx=new Proxy({}, {get:(_,key)=>key==='clip'?()=>{clips++;}:key.startsWith('create')?()=>({addColorStop:noop}):noop,set:()=>true});
   const makeCanvas=()=>({width:0,height:0,dataset:{},getContext:()=>ctx,setAttribute:noop,getBoundingClientRect:()=>({width:390,height:400}),parentElement:{querySelector:()=>({style:{}}),classList:{add:noop},addEventListener:noop}});
   const canvases=Object.fromEntries(['heroCanvas','orbCanvas','aboutCanvas','researchCanvas','experienceCanvas'].map(id=>[id,makeCanvas()]));
   const document={hidden:false,getElementById:id=>canvases[id],querySelector:()=>({}),addEventListener:(name,fn)=>events.set(name,fn),createElement(type){
@@ -22,7 +23,13 @@ function setup(reduced=false, width=390, connection={}) {
   vm.runInContext(result.outputFiles[0].text,context);const api=context.Cinematic;api.initScenes();observers.forEach(({fn})=>fn([{isIntersecting:true}]));
   const tick=(ms=50)=>{now+=ms;const batch=[...frames.values()];frames.clear();batch.forEach(fn=>fn(now));};
   const advance=()=>{for(let i=0;i<10;i++)tick();};
-  return{api,canvases,videos,document,events,frames,tick,advance,makeCanvas};
+  return{api,canvases,videos,document,events,frames,tick,advance,makeCanvas,clipCount:()=>clips};
+}
+// Frames follow repaint cadence without changing simulation speed.
+for (const hz of [60,120]) {
+  const fast=setup();fast.tick();
+  for (let frame=0;frame<hz;frame++) fast.tick(1000/hz);
+  assert.equal(Number(fast.canvases.heroCanvas.dataset.frame),60,'2× should advance two scene seconds per second');
 }
 const s=setup();s.tick();
 const start=Number(s.canvases.heroCanvas.dataset.frame), globeStart=Number(s.canvases.orbCanvas.dataset.frame);s.advance();
@@ -50,3 +57,16 @@ const desktop=setup(false,1280);
 assert(desktop.videos[0].src.endsWith('/motion/obsidian-desktop.webm'));
 assert(desktop.videos[1].src.endsWith('/motion/prism-desktop.webm'));
 console.log('Passed: native video selection, mobile and desktop sources, reduced motion and data-saving fallback.');
+
+const still=setup(true);
+still.tick();
+const closedClips=still.clipCount();
+still.api.setSpread(true);
+still.tick();
+assert.equal(still.clipCount()-closedClips,3,'Splitting paints three faces in a single paused frame');
+assert.equal(still.frames.size,0);
+still.api.setSpread(false);
+still.tick();
+assert.equal(still.clipCount()-closedClips,3,'Reassembly paints the intact image');
+assert.equal(still.frames.size,0);
+console.log('Passed: split and reassemble with reduced motion and no continuing animation.');

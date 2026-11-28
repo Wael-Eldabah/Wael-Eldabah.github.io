@@ -6,16 +6,15 @@ let playing = !reduced.matches;
 let sceneModule;
 let modalWasPlaying = false;
 let dispersed = false;
-const motionButton = $('#motionButton');
+const motionButton = $('#globalMotion');
 
 function updateMotion() {
   document.body.classList.toggle('motion-paused', !playing);
+  motionButton.disabled = reduced.matches;
   motionButton.setAttribute('aria-pressed', String(!playing));
   motionButton.setAttribute('aria-label', playing ? 'Pause animation' : 'Play animation');
-  $('#motionText').textContent = playing ? 'PAUSE' : 'PLAY';
-  $('#motionIcon').textContent = playing ? 'Ⅱ' : '▷';
+  motionButton.textContent = playing ? 'Ⅱ' : '▷';
   sceneModule?.setMotion(playing);
-  startRadar();
   document.dispatchEvent(new CustomEvent('portfolio:motion', { detail: { playing } }));
 }
 motionButton.addEventListener('click', () => { playing = !playing; updateMotion(); });
@@ -24,20 +23,21 @@ $('#disperseButton').addEventListener('click', e => {
   dispersed = !dispersed;
   const button = e.currentTarget;
   button.setAttribute('aria-pressed', String(dispersed));
-  button.innerHTML = dispersed ? 'REASSEMBLE <span>↙</span>' : 'DISPERSE <span>↗</span>';
+  button.textContent = dispersed ? 'Reassemble' : 'Split sculpture';
   sceneModule?.setSpread(dispersed);
 });
 // Keep the readable HTML and environment available before loading any 3D code.
 let scenesPromise;
 const loadScenes = () => scenesPromise ||= (async () => {
-  try { sceneModule = await import('./dist/cinematic.js?v=8.5'); sceneModule.initScenes(); sceneModule.setMotion(playing); sceneModule.setSpread(dispersed); }
-  catch (e) { $('#disperseButton').hidden = true; $('.scene-caption').textContent = 'OBSIDIAN / VIOLET / MINT'; console.warn('Artwork fallback active.', e.message); }
+  try { sceneModule = await import('./dist/cinematic.js?v=9.0'); sceneModule.initScenes(); sceneModule.setMotion(playing); sceneModule.setSpread(dispersed); }
+  catch (e) { $('#disperseButton').hidden = true; $('#dimensionButton').hidden = true; console.warn('Artwork fallback active.', e.message); }
 })();
 if ('requestIdleCallback' in window) requestIdleCallback(loadScenes, { timeout: 600 }); else setTimeout(loadScenes, 60);
 
 $('#year').textContent = new Date().getFullYear();
 const menu = $('#mobileNav');
 const menuButton = $('#menuToggle');
+menuButton.hidden = false;
 function closeMenu() { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); menuButton.setAttribute('aria-label', 'Open navigation'); }
 menuButton.addEventListener('click', () => { const open = menu.hidden; menu.hidden = !open; menuButton.setAttribute('aria-expanded', String(open)); menuButton.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation'); });
 $$('.mobile-nav a').forEach(a => a.addEventListener('click', closeMenu));
@@ -46,23 +46,45 @@ const portrait = $('.portrait-image');
 portrait.addEventListener('error', () => portrait.classList.add('is-unavailable'));
 if (portrait.complete && !portrait.naturalWidth) portrait.classList.add('is-unavailable');
 
-const reveal = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('revealed'); reveal.unobserve(e.target); } }), { threshold: .05, rootMargin: '80px' });
-$$('.reveal').forEach(el => reveal.observe(el));
+const useReveals = 'IntersectionObserver' in window;
+if (useReveals) {
+  const reveal = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add('revealed');
+      reveal.unobserve(entry.target);
+    }
+  }, {threshold: .05, rootMargin: '80px'});
+  $$('.reveal').forEach(el => reveal.observe(el));
+}
 
 const states = [
-  { mode: 'CAPTURE', metrics: ['INGEST', 'READY', 'FLOW'], kicker: 'PASSIVE TRAFFIC ANALYSIS', title: 'Every packet<br>has a story.', description: 'Passive traffic capture with Scapy / PyShark, network flow reconstruction and feature extraction to turn raw packets into useful security telemetry.', tags: ['PYTHON', 'SCAPY', 'PYSHARK'] },
-  { mode: 'DETECT', metrics: ['FEATURES', 'SCORING', 'ANOMALY'], kicker: 'ML-ASSISTED DETECTION', title: 'Patterns beyond<br>signatures.', description: 'Isolation Forest, LightGBM, Random Forest and XGBoost are explored for attack classification and anomaly analysis using benchmark network security datasets.', tags: ['ISOLATION FOREST', 'LIGHTGBM', 'XGBOOST'] },
-  { mode: 'ENRICH', metrics: ['IOC', 'CONTEXT', 'TRIAGE'], kicker: 'THREAT INTELLIGENCE CONTEXT', title: 'An alert needs<br>context.', description: 'Indicators can be enriched with reputation and exposure intelligence from VirusTotal, AlienVault OTX, AbuseIPDB and Shodan.', tags: ['VIRUSTOTAL', 'OTX', 'ABUSEIPDB'] },
-  { mode: 'RESPOND', metrics: ['POLICY', 'REVIEW', 'ACTION'], kicker: 'RESPONSE ENGINEERING ROADMAP', title: 'From signal<br>to decision.', description: 'EyeGuard explores policy-driven incident response through connector-based workflows. These are architectural concepts, not claims of live automated production containment.', tags: ['RESPONSE POLICY', 'INTEGRATIONS', 'RESEARCH'] }
+  { mode: 'Capture packets', caption: 'Related packets form a network flow.', kicker: 'PACKET CAPTURE', title: 'From packets to flows.', description: 'Scapy and PyShark capture packets. EyeGuard groups related traffic into flows and extracts the features used for detection.', tags: ['PYTHON', 'SCAPY', 'PYSHARK'] },
+  { mode: 'Detect an anomaly', caption: 'A flow that breaks the pattern becomes a candidate for review.', kicker: 'ANOMALY DETECTION', title: 'Find the unusual flow.', description: 'The project explores Isolation Forest for anomaly detection and compares supervised classifiers, including LightGBM and XGBoost, on benchmark network traffic.', tags: ['ISOLATION FOREST', 'LIGHTGBM', 'XGBOOST'] },
+  { mode: 'Enrich an indicator', caption: 'Reputation sources add context to an indicator.', kicker: 'THREAT INTELLIGENCE', title: 'Give the alert context.', description: 'EyeGuard can look up an indicator in sources such as VirusTotal, AlienVault OTX and AbuseIPDB. The extra context helps an analyst decide what to investigate.', tags: ['VIRUSTOTAL', 'OTX', 'ABUSEIPDB'] },
+  { mode: 'Review a response', caption: 'Proposed workflow: an analyst reviews the next action.', kicker: 'RESPONSE DESIGN · ROADMAP', title: 'Put the analyst in the loop.', description: 'The response design explores how policy rules and connectors could help an analyst choose a next action. Automated containment is a proposal for future work.', tags: ['ANALYST REVIEW', 'POLICY', 'ROADMAP'] }
 ];
-let stageIndex = 0;
+let stageIndex = -1;
 function setStage(i) {
-  stageIndex = i; const s = states[i];
+  if (i === stageIndex) return;
+  stageIndex = i;
+  const s = states[i];
   const colors = ['164,247,223', '207,182,255', '164,222,255', '183,208,255'];
   ['#work', '#research'].forEach(id => $(id).style.setProperty('--signal-rgb', colors[i]));
+  $('#socPanel').dataset.step = i;
+  // The second period is identical to the first, so the scrolling trace joins cleanly.
+  const amplitudes = [3, 8, 5, 2];
+  const points = [];
+  for (let x = 0; x <= 640; x += 4) {
+    const phase = x % 320;
+    const peak = i === 1 && phase > 180 && phase < 198 ? (1 - Math.abs(phase-189)/9)*13 : 0;
+    const y = 19 + amplitudes[i] * (.6*Math.sin(phase*Math.PI/40) + .4*Math.sin(phase*Math.PI/16)) - peak;
+    points.push((x ? 'L' : 'M') + x + ' ' + y.toFixed(1));
+  }
+  $('#flowWave').setAttribute('d', points.join(' '));
   $('#socModeText').textContent = s.mode;
-  ['#metricOne', '#metricTwo', '#metricThree'].forEach((id, j) => $(id).textContent = s.metrics[j]);
-  $('#researchKicker').textContent = s.kicker; $('#researchTitle').innerHTML = s.title; $('#researchDescription').textContent = s.description;
+  $('#workflowCaption').textContent = s.caption;
+  $('#researchKicker').textContent = s.kicker; $('#researchTitle').textContent = s.title; $('#researchDescription').textContent = s.description;
   $('#researchTags').replaceChildren(...s.tags.map(t => { const el = document.createElement('span'); el.textContent = t; return el; }));
   $$('.soc-switch,.stage').forEach(button => {
     const selected = Number(button.dataset.index) === i;
@@ -73,7 +95,6 @@ function setStage(i) {
     } else button.setAttribute('aria-pressed', String(selected));
   });
   $('#researchDetail').setAttribute('aria-labelledby', `workflow-1-${i}`);
-  startRadar();
   document.dispatchEvent(new CustomEvent('portfolio:stage', { detail: { index: i } }));
 }
 $$('.soc-switches,.research-list').forEach((list, group) => {
@@ -93,47 +114,11 @@ $$('.soc-switches,.research-list').forEach((list, group) => {
 });
 $('#researchDetail').setAttribute('aria-live', 'polite');
 
-// An illustrative globe, drawn from points in 3D and projected to canvas.
-const radarCanvas = $('#networkVisual');
-const radarContext = radarCanvas.getContext('2d');
-let radarVisible = false, radarFrame = 0, radarTime = 0, radarLast = 0;
-const nodes = Array.from({ length: 105 }, (_, i) => { const y = 1 - (i / 104) * 2; const radius = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * radius, y, Math.sin(a) * radius]; });
-function startRadar() { if (!radarFrame && radarVisible && !document.hidden) radarFrame = requestAnimationFrame(drawRadar); }
-function drawRadar(ms) {
-  radarFrame = 0; if (!radarVisible || document.hidden || !radarContext) return;
-  if (playing && radarLast && ms - radarLast < 32) { startRadar(); return; }
-  const dt = radarLast ? Math.min(ms - radarLast, 100) : 16; radarLast = ms;
-  if (playing) radarTime += dt * .00012 * DEFAULT_MOTION_SPEED;
-  const d = Math.min(devicePixelRatio || 1, 1.5), w = radarCanvas.clientWidth, h = radarCanvas.clientHeight;
-  if (radarCanvas.width !== Math.round(w * d) || radarCanvas.height !== Math.round(h * d)) { radarCanvas.width = Math.round(w * d); radarCanvas.height = Math.round(h * d); }
-  const ctx = radarContext; ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, w, h);
-  const cx = w * .51, cy = h * .53, r = h * .43;
-  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 1.3); glow.addColorStop(0, 'rgba(74,33,139,.35)'); glow.addColorStop(.8, 'rgba(73,231,208,.055)'); glow.addColorStop(1, 'transparent'); ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = 'rgba(134,214,223,.12)'; ctx.lineWidth = .6;
-  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.ellipse(cx, cy, r * Math.cos(i * .38), r, 0, 0, Math.PI * 2); ctx.stroke(); }
-  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.ellipse(cx, cy + i * r * .29, Math.sqrt(r * r - (i * r * .29) ** 2), r * .15, 0, 0, Math.PI * 2); ctx.stroke(); }
-  const points = nodes.map(([x, y, z], i) => { const x1 = x * Math.cos(radarTime) - z * Math.sin(radarTime), z1 = x * Math.sin(radarTime) + z * Math.cos(radarTime); return { x: cx + x1 * r, y: cy + y * r, z: z1, i }; });
-  for (const p of points) {
-    if (p.z < -.15) continue;
-    const active = (p.i + stageIndex) % 9 === 0;
-    ctx.fillStyle = active ? '#b27dff' : `rgba(129,255,225,${.25 + p.z * .65})`;
-    ctx.beginPath(); ctx.arc(p.x, p.y, active ? 2.1 : 1, 0, Math.PI * 2); ctx.fill();
-    if (active) {
-      const target = points[(p.i + 18) % points.length]; if (target.z < -.15) continue;
-      ctx.strokeStyle = p.i % 2 ? 'rgba(141,84,238,.6)' : 'rgba(121,255,218,.4)'; ctx.lineWidth = .8;
-      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.quadraticCurveTo(cx, cy - r * 1.05, target.x, target.y); ctx.stroke();
-      ctx.strokeStyle = 'rgba(143,96,255,.15)'; ctx.beginPath(); ctx.arc(p.x, p.y, 5 + Math.sin(radarTime * 9 + p.i) * 2, 0, Math.PI * 2); ctx.stroke();
-    }
-  }
-  if (playing) radarFrame = requestAnimationFrame(drawRadar);
-}
-new IntersectionObserver(([e]) => { radarVisible = e.isIntersecting; if (radarVisible) startRadar(); else { cancelAnimationFrame(radarFrame); radarFrame = 0; radarLast = 0; } }).observe(radarCanvas);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(radarFrame); radarFrame = 0; radarLast = 0; } else startRadar(); });
-
 // The same solid sculpture, isolated from the background site's motion state.
 const modal = $('#dimensionModal'), sculptureStage = $('#sculptureStage');
 let sculpturePlaying = !reduced.matches, sculptureRotation = { x: 0, y: 0 }, sculptureDrag;
 function syncSculptureControl() {
+  $('#dimensionPause').disabled = reduced.matches;
   $('#dimensionPause').setAttribute('aria-pressed', String(!sculpturePlaying));
   $('#dimensionPause').textContent = sculpturePlaying ? 'PAUSE Ⅱ' : 'PLAY ▷';
   $('#sculpturePulse').disabled = !sculpturePlaying;
@@ -157,7 +142,7 @@ $('#dimensionClose').addEventListener('click', () => modal.close());
 modal.addEventListener('close', () => {
   sceneModule?.closeSculpture(); sculptureDrag = null;
   document.dispatchEvent(new CustomEvent('portfolio:modal', { detail: { open: false } }));
-  playing = modalWasPlaying; updateMotion(); $('#dimensionButton').focus();
+  playing = modalWasPlaying && !reduced.matches; updateMotion(); $('#dimensionButton').focus();
 });
 modal.addEventListener('click', e => { if (e.target === modal) modal.close(); });
 $('#dimensionPause').addEventListener('click', () => { sculpturePlaying = !sculpturePlaying; syncSculptureControl(); });
@@ -188,4 +173,5 @@ sculptureStage.addEventListener('keydown', e => {
 });
 reduced.addEventListener('change', () => { sculpturePlaying = !reduced.matches; syncSculptureControl(); });
 setStage(0); updateMotion();
-document.documentElement.dataset.ready = 'true';
+$('.scene-dock').hidden = false;
+if (useReveals) document.documentElement.dataset.ready = 'true';

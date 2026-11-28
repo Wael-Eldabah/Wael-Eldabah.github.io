@@ -24,8 +24,8 @@ for (const [, url] of html.matchAll(/href="([^"]+\.css[^\"]*)"/g)) {
   for (const match of read(file).matchAll(/url\((?:(['"])(.*?)\1|([^)'"\s]+))\)/gs)) verifyURL(match[2] || match[3], file);
 }
 assert(!html.includes('fonts.googleapis.com'), 'Fonts must be local');
-assert(html.includes('refinement.css?v=8.4.1'), 'Missing current design refinements');
-for (const family of ['DM Serif Display', 'DM Sans', 'DM Mono', 'Allura']) assert(read('fonts.css').includes(family));
+assert(read('styles.css').includes('@layer base, layout, components, motion;'), 'Missing cascade layers');
+for (const family of ['DM Serif Display', 'DM Sans', 'DM Mono', 'Allura']) assert(read('styles.css').includes(family));
 for (const name of ['obsidian', 'prism']) {
   for (const variant of ['desktop', 'mobile']) {
     const video = readFileSync(resolve(root, `assets/motion/${name}-${variant}.webm`));
