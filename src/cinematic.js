@@ -1,3 +1,4 @@
+import {mineralHighlights, lightSurface} from './scene.js';
 import { bindRotation } from './rotation.js';
 import { drawSignalGlobe } from './globe.js';
 import { DEFAULT_MOTION_SPEED, RenderBudget } from './motion.js';
@@ -26,8 +27,8 @@ function glowTexture(color) {
 }
 const views = [];
 let signalStage = 0;
-let playing = !reduced.matches, modalOpen = false, expanded = false, focusView;
-const focus = {open:false,playing:!reduced.matches,speed:DEFAULT_MOTION_SPEED,rotationX:0,rotationY:0,pulse:0};
+let playing = !reduced.matches, modalOpen = false, focusView;
+const focus = {zoom:1,open:false,playing:!reduced.matches,speed:DEFAULT_MOTION_SPEED,rotationX:0,rotationY:0,pulse:0};
 const media = {};
 for(const [type,name] of [['hero','obsidian'],['orb','prism']]){
   const video=document.createElement('video');
@@ -47,7 +48,7 @@ for(const [type,name] of [['hero','obsidian'],['orb','prism']]){
 }
 function syncMedia(){
   for(const [type,entry]of Object.entries(media)){
-    const active=!document.hidden&&(focus.open?type==='hero'&&focus.playing:!modalOpen&&playing&&views.some(v=>v.type===type&&v.visible));
+    const active=!document.hidden && !focus.open && !modalOpen && playing && views.some(v=>v.type===type&&v.visible);
     const connection = navigator.connection;
     const conserveData = connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType);
     if (active && !entry.requested && !entry.failed && !conserveData && entry.video.canPlayType('video/webm; codecs="vp9"')) {
@@ -67,36 +68,6 @@ for (const key of Object.keys(artworkFiles)) {
   img.onload=()=>{for(const view of views)view.request();focusView?.request();};
 }
 const config={hero:{scale:.94,fragments:6},orb:{scale:.86,fragments:3},portal:{scale:.88,fragments:4},spire:{scale:.96,fragments:3}};
-// The three faces share edges in image space, so the closed view is seamless.
-const leftSeam = [[-.12,-.5],[-.12,-.19],[-.02,-.12],[-.02,.18],[-.14,.25],[-.14,.5]];
-const rightSeam = [[.17,-.5],[.17,-.03],[.1,.02],[.1,.22],[.2,.28],[.2,.5]];
-const facets = [
-  { edge: [[-.5,-.5], ...leftSeam, [-.5,.5]], x: -.13, y: -.035, turn: -.075 },
-  { edge: [...leftSeam, ...rightSeam.slice().reverse()], x: 0, y: -.08, turn: .025 },
-  { edge: [...rightSeam, [.5,.5],[.5,-.5]], x: .13, y: .055, turn: .08 }
-];
-function paintStone(ctx, source, w, h, separation) {
-  if (separation < .002) {
-    ctx.drawImage(source, -w/2, -h/2, w, h);
-    return;
-  }
-  const fit = 1 - .12 * separation;
-  ctx.scale(fit, fit);
-  for (const facet of facets) {
-    ctx.save();
-    ctx.translate(facet.x * w * separation, facet.y * h * separation);
-    ctx.rotate(facet.turn * separation);
-    ctx.beginPath();
-    for (const [i, point] of facet.edge.entries()) {
-      const x = point[0] * w, y = point[1] * h;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(source, -w/2, -h/2, w, h);
-    ctx.restore();
-  }
-}
 class CinematicScene {
   constructor(canvas,type,isFocus=false){
     this.canvas=canvas;this.type=type;this.isFocus=isFocus;this.ctx=canvas.getContext('2d',{alpha:true});
@@ -170,18 +141,39 @@ class CinematicScene {
       if(move)this.request();return;
     }
     if(!img.complete||!img.naturalWidth)return;
-    const clip=media[this.type],motionSource=clip?.ready?clip.video:img;
+    // On a slow compositor, present alpha video directly. Sampling its full
+    // decoded frame into Canvas on every display refresh wastes the frame budget.
+    if (this.type==='hero' && !this.isFocus && this.budget.scale<1) {
+      const entry=media.hero;
+      if (entry.ready && !reduced.matches) {
+        if (!this.nativeHero) {
+          const parent=this.canvas.parentElement;
+          entry.video.className='hero-native-media';
+          entry.video.setAttribute('aria-hidden','true');
+          parent.insertBefore(entry.video,this.canvas);
+          parent.classList.add('native-presentation');
+          this.nativeHero=true;
+        }
+        this.canvas.dataset.media='native-video';
+        return;
+      }
+      if (this.nativeHero) {
+        entry.video.remove();
+        this.canvas.parentElement.classList.remove('native-presentation');
+        this.nativeHero=false;
+      }
+    }
+    const clip=this.isFocus ? null : media[this.type],motionSource=clip?.ready?clip.video:img;
     this.canvas.dataset.media=clip?.ready?'video':'artwork';
     if(clip?.ready)this.canvas.dataset.videoTime=clip.video.currentTime.toFixed(2);
     if(this.fallback)this.fallback.style.visibility='hidden';
     this.canvas.parentElement.classList.add('cinematic-ready');
     const px=this.isFocus?focus.rotationY:this.px,py=this.isFocus?focus.rotationX:this.py;
-    const side=Math.min(w,h),scale=Math.min(w/img.naturalWidth,h/img.naturalHeight)*cfg.scale;
+    const side=Math.min(w,h),scale=Math.min(w/img.naturalWidth,h/img.naturalHeight)*cfg.scale*(this.isFocus ? focus.zoom : 1);
     const aw=img.naturalWidth*scale,ah=img.naturalHeight*scale;
-    const cx=w*.5+Math.sin(t*.17)*side*.011+px*side*.022,cy=h*.49+Math.sin(t*.44)*side*.012+py*side*.013;
+    const cx=w*.5+Math.sin(t*.17)*side*.011+px*side*(this.isFocus ? .071 : .022),cy=h*.49+Math.sin(t*.44)*side*.012+py*side*(this.isFocus ? .045 : .013);
     c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,w,h);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';
-    const interactiveHero = this.type === 'hero' && !this.isFocus;
-    const target = this.isFocus ? focus.pulse : Number(interactiveHero && expanded);
+    const target = this.isFocus ? focus.pulse : 0;
     this.energy += (target - this.energy) * (move && !reduced.matches ? 1 - Math.exp(-6 * elapsed) : 1);
     if (Math.abs(this.energy - target) < .002) this.energy = target;
     const breath=.08+.045*(Math.sin(t*1.35)+1)+this.energy*.14;
@@ -192,7 +184,8 @@ class CinematicScene {
       const a=i*2.39996+.2,z=Math.sin(a+t*.1),radius=side*(.37+this.energy*.055),p=3.4/(3.4-z*.42);
       rocks.push({x:cx+Math.cos(a)*radius*p+Math.sin(t*.31+i)*side*.018,y:cy+Math.sin(a)*radius*.84+Math.cos(t*.39+i)*side*.018,z,s:side*(.08+(i%3)*.022)*p,a:i*1.91+Math.sin(t*.17+i)*.2});
     }
-    const drawRock=r=>{if(art.rock.complete&&art.rock.naturalWidth)this.sprite(c,art.rock,r.x+px*r.z*10,r.y,r.s,r.s,r.a,r.z<0?.66:1);};
+    const drawRock=r=>{if(art.rock.complete&&art.rock.naturalWidth)this.sprite(c,art.rock,r.x+px*r.z*side*.085,r.y+py*r.z*side*.055,r.s,r.s,r.a,r.z<0?.66:1);};
+    rocks.sort((a,b)=>a.z-b.z);
     rocks.filter(r=>r.z<0).forEach(drawRock);
     // Orbital paths project through depth; their rear halves sit behind the art.
     const rings=this.type==='hero'?2:1;
@@ -206,26 +199,30 @@ class CinematicScene {
       }
     };
     drawRings(false);
-    c.save();c.translate(cx,cy);c.transform(1,py*.007,px*.014,1,0,0);
+    c.save();c.translate(cx,cy);c.transform(1-Math.abs(px)*.015,py*.018,px*.045,1-Math.abs(py)*.025,0,0);
     const angle=this.type==='orb'?Math.sin(t*.12)*.07:this.type==='portal'?Math.sin(t*.15)*.06:Math.sin(t*.14)*.016;
     c.rotate(angle);
-    if (interactiveHero && this.energy > .002) {
-      this.light(c,0,0,side*.29,'165,115,255',this.energy*.54);
+    if (this.isFocus) {
+      this.light(c,-side*.15,side*.09,side*.35,'99,255,223',.09+this.energy*.18);
+      this.light(c,side*.08,side*.07,side*.4,'154,109,255',.12+this.energy*.48);
     }
-    const separation = interactiveHero ? this.energy : 0;
     if (clip?.ready && this.videoBlend < 1 && move && !reduced.matches) {
       this.videoBlend = Math.min(1, this.videoBlend + elapsed / .24);
       if (this.videoBlend < 1) {
         c.save();
         c.globalAlpha = 1 - this.videoBlend;
-        paintStone(c, img, aw, ah, separation);
+        c.drawImage(img,-aw/2,-ah/2,aw,ah);
         c.restore();
       }
       c.globalAlpha = this.videoBlend;
     } else if (clip?.ready) {
       this.videoBlend = 1;
     }
-    paintStone(c, motionSource, aw, ah, separation);
+    c.drawImage(motionSource,-aw/2,-ah/2,aw,ah);
+    if (this.isFocus) {
+      this.highlightPlate ||= mineralHighlights(img);
+      lightSurface(c,this.highlightPlate,aw,ah,t,px,this.energy);
+    }
     c.restore();
     drawRings(true);rocks.filter(r=>r.z>=0).forEach(drawRock);
     c.globalCompositeOperation='screen';this.light(c,cx,cy,side*.17,'152,70,255',breath*.38);
@@ -237,15 +234,13 @@ class CinematicScene {
   }
 }
 export function setMotion(value){playing=value;for(const view of views){view.stop();if(!value){view.orbitInput?.stop();view.mx=view.my=view.px=view.py=0;}view.request();}syncMedia();}
-export function setSpread(value){expanded=value;for(const view of views)if(view.type==='hero')view.request();}
-export function openSculpture(canvas){focus.open=true;focus.playing=!reduced.matches;if(!focusView)focusView=new CinematicScene(canvas,'hero',true);focusView.resize();focusView.visible=true;focusView.request();syncMedia();return{renderer:'cinematic-layers',playing:focus.playing};}
+export function openSculpture(canvas){focus.open=true;focus.playing=!reduced.matches;if(!focusView)focusView=new CinematicScene(canvas,'hero',true);focusView.resize();focusView.visible=true;loadArtwork('hero');loadArtwork('rock');focusView.request();syncMedia();return{renderer:'cinematic-layers',playing:focus.playing};}
 export function closeSculpture(){focus.open=false;focusView?.stop();syncMedia();}
-export function controlSculpture(values){Object.assign(focus,values);focusView?.stop();focusView?.request();syncMedia();}
-export function resetSculpture(){Object.assign(focus,{rotationX:0,rotationY:0,speed:DEFAULT_MOTION_SPEED,pulse:0});focusView?.request();syncMedia();}
+export function controlSculpture(values){Object.assign(focus,values);if(values.playing===false)focusView?.stop();focusView?.request();syncMedia();}
+export function resetSculpture(){Object.assign(focus,{zoom:1,rotationX:0,rotationY:0,speed:DEFAULT_MOTION_SPEED,pulse:0});focusView?.request();syncMedia();}
 export function initScenes(){
   document.addEventListener('portfolio:stage',e=>{signalStage=e.detail.index;for(const view of views)if(view.type==='globe')view.request();});
   for(const [id,type]of [['heroCanvas','hero'],['orbCanvas','globe'],['aboutCanvas','portal'],['researchCanvas','orb'],['experienceCanvas','spire']]){const canvas=document.getElementById(id);if(canvas)new CinematicScene(canvas,type);}
-  document.querySelector('#disperseButton').hidden=false;
   document.addEventListener('portfolio:modal',e=>{modalOpen=e.detail.open;for(const view of views){view.stop();if(!modalOpen)view.request();}syncMedia();});
   document.addEventListener('visibilitychange',()=>{for(const view of views){view.stop();if(!document.hidden)view.request();}focusView?.stop();if(!document.hidden)focusView?.request();syncMedia();});
   reduced.addEventListener('change',()=>{setMotion(!reduced.matches);controlSculpture({playing:!reduced.matches});});

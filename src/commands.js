@@ -22,11 +22,10 @@ let destinationFocus, afterClose;
 function render() {
   const query = search.value.trim().toLowerCase();
   const fragment = document.createDocumentFragment();
-  const split=document.querySelector('#disperseButton');
-  const actions = [...destinations, ['Enter 3D scene','scene'], [split.getAttribute('aria-pressed')==='true'?'Reassemble sculpture':'Split sculpture','split'], ['Copy email address', 'copy'], [motion.getAttribute('aria-pressed') === 'true' ? 'Play animation' : 'Pause animation', 'motion']];
+  const actions = [...destinations, ['Enter sculpture scene','scene'], ['Copy email address', 'copy'], [motion.getAttribute('aria-pressed') === 'true' ? 'Play animation' : 'Pause animation', 'motion']];
   for (const [name, target] of actions) {
     if (!(name + ' ' + (target === 'copy' ? email : '')).toLowerCase().includes(query)) continue;
-    const action = ['copy','motion','scene','split'].includes(target);
+    const action = ['copy','motion','scene'].includes(target);
     const el = document.createElement(action ? 'button' : 'a');
     if (action) { el.type = 'button'; el.dataset.action = target; }
     else {
@@ -66,12 +65,8 @@ list.addEventListener('click', async event => {
   if (item.dataset.action === 'copy') {
     await copyEmail(); return;
   }
-  if (item.dataset.action==='scene' || item.dataset.action==='split') {
-    const scene=item.dataset.action==='scene';
-    afterClose=()=>{
-      if (!scene) location.hash='home';
-      document.querySelector(scene?'#dimensionButton':'#disperseButton').click();
-    };
+  if (item.dataset.action==='scene') {
+    afterClose=()=>document.querySelector('#dimensionButton').click();
     palette.close();return;
   }
   if (item.dataset.action === 'motion') {
@@ -79,6 +74,12 @@ list.addEventListener('click', async event => {
     motion.click(); palette.close(); return;
   }
   const href = item.getAttribute('href');
+  const cvView = Array.from(document.querySelectorAll('#cv .resume-view')).find(link=>link.getAttribute('href')===href);
+  if (cvView && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    afterClose=()=>cvView.click();
+    palette.close(); return;
+  }
   if (href?.startsWith('#')) destinationFocus = document.getElementById(href.slice(1));
   palette.close();
 });

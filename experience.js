@@ -1,4 +1,4 @@
-import { DEFAULT_MOTION_SPEED, RenderBudget } from './src/motion.js?v=10.0.1';
+import { DEFAULT_MOTION_SPEED, RenderBudget } from './src/motion.js?v=11.0';
 import { credentials } from './src/credentials.js?v=8.4.1';
 // Cinematic enhancements keep navigation native and all content readable without JS.
 const $ = s => document.querySelector(s);
@@ -187,7 +187,6 @@ $$('[data-credential]').forEach(button => button.addEventListener('click', () =>
   credentialWasPlaying = !document.body.classList.contains('motion-paused');
   if (credentialWasPlaying) motionButton.click();
   credentialModal.showModal(); $('#credentialClose').focus();
-  document.dispatchEvent(new CustomEvent('portfolio:modal', { detail: { open: true } }));
 }));
 function stepCredential(direction) { renderCredential(credentialKeys[(activeCredential + direction + credentialKeys.length) % credentialKeys.length]); }
 $('#credentialPrevious').addEventListener('click', () => stepCredential(-1));
@@ -195,7 +194,6 @@ $('#credentialNext').addEventListener('click', () => stepCredential(1));
 $('#credentialClose').addEventListener('click', () => credentialModal.close());
 credentialModal.addEventListener('click', e => { if (e.target === credentialModal) credentialModal.close(); });
 credentialModal.addEventListener('close', () => {
-  document.dispatchEvent(new CustomEvent('portfolio:modal', { detail: { open: false } }));
   if (credentialWasPlaying && !reduced.matches && document.body.classList.contains('motion-paused')) motionButton.click();
   credentialTrigger?.focus();
 });
@@ -232,7 +230,7 @@ function resizeAtmosphere() {
   requestAmbient(); requestChapterUpdate();
 }
 function stopAmbient() { cancelAnimationFrame(frame); frame = 0; lastTime = 0; }
-function requestAmbient() { if (ctx && !smallScreen.matches && !frame && !document.hidden) frame = requestAnimationFrame(drawAtmosphere); }
+function requestAmbient() { if (ctx && !smallScreen.matches && !frame && !document.hidden && !document.body.classList.contains('dialog-open')) frame = requestAnimationFrame(drawAtmosphere); }
 function drawAtmosphere(ms) {
   frame = 0; if (document.hidden || !ctx) return;
   if (motion && lastTime) ambientBudget.sample(ms-lastTime);
@@ -268,6 +266,7 @@ function syncMotion() {
 }
 
 document.addEventListener('portfolio:motion', syncMotion);
+document.addEventListener('portfolio:modal', () => {stopAmbient();requestAmbient();});
 document.addEventListener('visibilitychange', () => { document.body.classList.toggle('page-hidden', document.hidden); stopAmbient(); if (!document.hidden) requestAmbient(); });
 addEventListener('resize', resizeAtmosphere, { passive: true });
 reduced.addEventListener('change', syncMotion);

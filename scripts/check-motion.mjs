@@ -7,7 +7,7 @@ const noop=()=>{};
 function setup(reduced=false, width=390, connection={}) {
   const frames=new Map(), observers=[], videos=[], events=new Map();let next=0, now=1000;
   let clips=0;
-  const ctx=new Proxy({}, {get:(_,key)=>key==='clip'?()=>{clips++;}:key.startsWith('create')?()=>({addColorStop:noop}):noop,set:()=>true});
+  const ctx=new Proxy({}, {get:(_,key)=>key==='getImageData'?()=>({data:new Uint8ClampedArray(4)}):key==='clip'?()=>{clips++;}:key.startsWith('create')?()=>({addColorStop:noop}):noop,set:()=>true});
   const makeCanvas=()=>({width:0,height:0,dataset:{},getContext:()=>ctx,addEventListener:noop,setAttribute:noop,getBoundingClientRect:()=>({width:390,height:400}),parentElement:{querySelector:()=>({style:{}}),classList:{add:noop},addEventListener:noop}});
   const canvases=Object.fromEntries(['heroCanvas','orbCanvas','aboutCanvas','researchCanvas','experienceCanvas'].map(id=>[id,makeCanvas()]));
   const document={hidden:false,getElementById:id=>canvases[id],querySelector:()=>({}),addEventListener:(name,fn)=>events.set(name,fn),createElement(type){
@@ -57,16 +57,3 @@ const desktop=setup(false,1280);
 assert(desktop.videos[0].src.endsWith('/motion/obsidian-desktop.webm'));
 assert(desktop.videos[1].src.endsWith('/motion/prism-desktop.webm'));
 console.log('Passed: native video selection, mobile and desktop sources, reduced motion and data-saving fallback.');
-
-const still=setup(true);
-still.tick();
-const closedClips=still.clipCount();
-still.api.setSpread(true);
-still.tick();
-assert.equal(still.clipCount()-closedClips,3,'Splitting paints three faces in a single paused frame');
-assert.equal(still.frames.size,0);
-still.api.setSpread(false);
-still.tick();
-assert.equal(still.clipCount()-closedClips,3,'Reassembly paints the intact image');
-assert.equal(still.frames.size,0);
-console.log('Passed: split and reassemble with reduced motion and no continuing animation.');

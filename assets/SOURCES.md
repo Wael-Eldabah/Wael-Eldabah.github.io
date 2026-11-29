@@ -42,3 +42,7 @@ Self-hosted font files and OFL license texts are under `assets/fonts/`.
 ## Geographic rendering
 
 D3 Geo 3.1.1 provides spherical polygon clipping and Canvas paths. Dependency license files are distributed under `dist/`. City lights and signal particles are decorative, not telemetry or measured population data.
+
+## Kraken containment artwork
+
+`kraken-containment.webp` is an original generated illustration art-directed against the local obsidian and prism plates. It illustrates the project concept. The CV previews in `cv/previews/` are page renders and text extracted from the two published PDFs.

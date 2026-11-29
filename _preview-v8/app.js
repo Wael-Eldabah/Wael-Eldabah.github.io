@@ -4,7 +4,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let playing = !reduced.matches;
 let sceneModule;
 let modalWasPlaying = false;
-let dispersed = false;
+
 const motionButton = $('#motionButton');
 
 function updateMotion() {
@@ -19,18 +19,12 @@ function updateMotion() {
 }
 motionButton.addEventListener('click', () => { playing = !playing; updateMotion(); });
 reduced.addEventListener('change', () => { playing = !reduced.matches; updateMotion(); });
-$('#disperseButton').addEventListener('click', e => {
-  dispersed = !dispersed;
-  const button = e.currentTarget;
-  button.setAttribute('aria-pressed', String(dispersed));
-  button.innerHTML = dispersed ? 'REASSEMBLE <span>↙</span>' : 'DISPERSE <span>↗</span>';
-  sceneModule?.setSpread(dispersed);
-});
+
 // Keep the readable HTML and environment available before loading any 3D code.
 let scenesPromise;
 const loadScenes = () => scenesPromise ||= (async () => {
-  try { sceneModule = await import('./dist/cinematic.js?v=8.1'); sceneModule.initScenes(); sceneModule.setMotion(playing); sceneModule.setSpread(dispersed); }
-  catch (e) { $('#disperseButton').hidden = true; $('.scene-caption').textContent = 'OBSIDIAN / VIOLET / MINT'; console.warn('Artwork fallback active.', e.message); }
+  try { sceneModule = await import('./dist/cinematic.js?v=8.1'); sceneModule.initScenes(); sceneModule.setMotion(playing); }
+  catch (e) { $('.scene-caption').textContent = 'OBSIDIAN / VIOLET / MINT'; console.warn('Artwork fallback active.', e.message); }
 })();
 if ('requestIdleCallback' in window) requestIdleCallback(loadScenes, { timeout: 600 }); else setTimeout(loadScenes, 60);
 

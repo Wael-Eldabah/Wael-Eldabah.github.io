@@ -1,13 +1,12 @@
 import {copyEmail} from './src/contact.js';
 import {bindRotation} from './src/rotation.js';
-import { DEFAULT_MOTION_SPEED } from './src/motion.js?v=10.0.1';
+import { DEFAULT_MOTION_SPEED } from './src/motion.js?v=11.0';
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let playing = !reduced.matches;
 let sceneModule;
 let modalWasPlaying = false;
-let dispersed = false;
 const motionButton = $('#globalMotion');
 
 function updateMotion() {
@@ -21,20 +20,19 @@ function updateMotion() {
 }
 motionButton.addEventListener('click', () => { playing = !playing; updateMotion(); });
 reduced.addEventListener('change', () => { playing = !reduced.matches; updateMotion(); });
-$('#disperseButton').addEventListener('click', e => {
-  dispersed = !dispersed;
-  const button = e.currentTarget;
-  button.setAttribute('aria-pressed', String(dispersed));
-  button.firstChild.textContent = dispersed ? 'Reassemble' : 'Split';
-  button.querySelector('.dock-detail').hidden = dispersed;
-  button.setAttribute('aria-label', dispersed ? 'Reassemble sculpture' : 'Split sculpture');
-  sceneModule?.setSpread(dispersed);
-});
-// Keep the readable HTML and environment available before loading any 3D code.
+// Suspend the exhibition behind any native dialog, including keyboard-opened ones.
+function syncDialogState() {
+  const open = Boolean(document.querySelector('dialog[open]'));
+  document.body.classList.toggle('dialog-open', open);
+  document.dispatchEvent(new CustomEvent('portfolio:modal', {detail:{open}}));
+}
+const dialogObserver=new MutationObserver(syncDialogState);
+for (const dialog of $$('dialog')) dialogObserver.observe(dialog,{attributes:true,attributeFilter:['open']});
+// Load the painted motion layers after the document can be read.
 let scenesPromise;
 const loadScenes = () => scenesPromise ||= (async () => {
-  try { sceneModule = await import('./dist/cinematic.js?v=10.0.1'); sceneModule.initScenes(); sceneModule.setMotion(playing); sceneModule.setSpread(dispersed); }
-  catch (e) { $('#disperseButton').hidden = true; $('#dimensionButton').hidden = true; console.warn('Artwork fallback active.', e.message); }
+  try { sceneModule = await import('./dist/cinematic.js?v=11.0'); sceneModule.initScenes(); syncDialogState(); sceneModule.setMotion(playing); }
+  catch (e) { $('#dimensionButton').hidden = true; console.warn('Artwork fallback active.', e.message); }
 })();
 if ('requestIdleCallback' in window) requestIdleCallback(loadScenes, { timeout: 600 }); else setTimeout(loadScenes, 60);
 
@@ -94,15 +92,25 @@ function setStage(i) {
   ['#work', '#research'].forEach(id => $(id).style.setProperty('--signal-rgb', colors[i]));
   $('#socPanel').dataset.step = i;
   // The second period is identical to the first, so the scrolling trace joins cleanly.
-  const amplitudes = [3, 8, 5, 2];
-  const points = [];
-  for (let x = 0; x <= 640; x += 4) {
-    const phase = x % 320;
-    const peak = i === 1 && phase > 180 && phase < 198 ? (1 - Math.abs(phase-189)/9)*13 : 0;
-    const y = 19 + amplitudes[i] * (.6*Math.sin(phase*Math.PI/40) + .4*Math.sin(phase*Math.PI/16)) - peak;
-    points.push((x ? 'L' : 'M') + x + ' ' + y.toFixed(1));
+  const points=[];
+  const amplitude=[8,6,10,4][i];
+  for (let x=0; x<=640; x+=2) {
+    const phase=(x%320)/320;
+    const envelope=.2+.8*Math.sin(phase*Math.PI)**2;
+    const signal=Math.sin(phase*Math.PI*12)+.55*Math.sin(phase*Math.PI*28);
+    const spike=i===1 ? 28*Math.exp(-((phase-.56)**2)/.00035) : 0;
+    const echo=i===2 ? 6*Math.sin(phase*Math.PI*36) : 0;
+    points.push((x?'L':'M')+x+' '+(45-(signal*amplitude+echo)*envelope-spike).toFixed(2));
   }
-  $('#flowWave').setAttribute('d', points.join(' '));
+  const curve=points.join(' ');
+  $('#flowWave').setAttribute('d',curve);
+  $('#traceArea').setAttribute('d',curve+' L640 76 H0 Z');
+  if (animate && playing && !reduced.matches) {
+    const scope=$('.signal-scope svg');
+    scope.getAnimations().forEach(effect=>effect.cancel());
+    scope.animate([{opacity:.35},{opacity:1}],{duration:260,easing:'ease-out'});
+  }
+  $('#traceLabel').textContent=['FLOW CAPTURE','ANOMALY SIGNAL','INDICATOR CONTEXT','RESPONSE REVIEW'][i];
   $('#socModeText').textContent = s.mode;
   $('#workflowCaption').textContent = s.caption;
   displayKicker(s.kicker,animate); $('#dockStage span').textContent=String(i+1).padStart(2,'0')+'/04'; $('#researchTitle').textContent = s.title; $('#researchDescription').textContent = s.description;
@@ -138,27 +146,16 @@ $('#researchDetail').setAttribute('aria-live', 'polite');
 // The same solid sculpture, isolated from the background site's motion state.
 const modal = $('#dimensionModal'), sculptureStage = $('#sculptureStage');
 let sculpturePlaying = !reduced.matches, sculptureRotation = {x:0,y:0};
-let focusRenderer, openSequence=0, fallbackCanvas;
+let focusRenderer, openSequence=0;
 const primaryCanvas=$('#dimensionCanvas');
-function enableFallback() {
-  if (!fallbackCanvas) {
-    fallbackCanvas=primaryCanvas.cloneNode(false);
-    fallbackCanvas.id='dimensionFallback';
-    primaryCanvas.after(fallbackCanvas);
-  }
-  primaryCanvas.hidden=true; fallbackCanvas.hidden=false;
-  focusRenderer=sceneModule;
-  focusRenderer?.openSculpture(fallbackCanvas);
-  $('#sculptureHint').textContent='Layered artwork · drag or use arrow keys';
-}
 function syncView() {
-  focusRenderer?.controlSculpture({speed:Number($('#speedRange').value),rotationX:sculptureRotation.x,rotationY:sculptureRotation.y,playing:sculpturePlaying});
+  focusRenderer?.controlSculpture({speed:Number($('#speedRange').value),zoom:Number($('#zoomRange').value)/100,rotationX:sculptureRotation.x,rotationY:sculptureRotation.y,playing:sculpturePlaying});
 }
 const drag=bindRotation(sculptureStage,{
   allowCoast:()=>modal.open && sculpturePlaying && !reduced.matches,
   rotate(dx,dy){
-    sculptureRotation.y+=dx;
-    sculptureRotation.x=Math.max(-1.35,Math.min(1.35,sculptureRotation.x+dy));
+    sculptureRotation.y=Math.max(-1,Math.min(1,sculptureRotation.y+dx));
+    sculptureRotation.x=Math.max(-1,Math.min(1,sculptureRotation.x+dy));
     focusRenderer?.controlSculpture({rotationX:sculptureRotation.x,rotationY:sculptureRotation.y});
   }
 });
@@ -171,26 +168,15 @@ function syncSculptureControl() {
 }
 $('#dimensionButton').addEventListener('click', async () => {
   modalWasPlaying = playing; playing = false; updateMotion(); modal.showModal();
-  document.dispatchEvent(new CustomEvent('portfolio:modal', { detail: { open: true } }));
   $('#dimensionClose').focus(); sculptureStage.setAttribute('aria-busy','true');
   const sequence=++openSequence;
   sculpturePlaying=modalWasPlaying && !reduced.matches;
   $('#sculptureHint').textContent='Opening sculpture…';
-  try {
-    const module=await import('./dist/scene.js?v=10.0.1');
-    if (!modal.open || sequence!==openSequence) return;
-    const context=primaryCanvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'});
-    if (!context || context.isContextLost()) throw new Error('WebGL2 unavailable');
-    primaryCanvas.hidden=false;
-    if(fallbackCanvas) fallbackCanvas.hidden=true;
-    module.openSculpture(primaryCanvas,context);
-    focusRenderer=module;
-    $('#sculptureHint').textContent='360° view · drag or use arrow keys';
-  } catch {
-    await loadScenes();
-    if (!modal.open || sequence!==openSequence) return;
-    enableFallback();
-  }
+  await loadScenes();
+  if (!modal.open || sequence!==openSequence) return;
+  focusRenderer=sceneModule;
+  focusRenderer?.openSculpture(primaryCanvas);
+  $('#sculptureHint').textContent='Drag or use arrow keys to tilt the artwork.';
   syncView();syncSculptureControl();
   sculptureStage.removeAttribute('aria-busy');
 });
@@ -198,7 +184,6 @@ $('#dimensionClose').addEventListener('click', () => modal.close());
 modal.addEventListener('close', () => {
   ++openSequence; drag.stop(); focusRenderer?.closeSculpture(); focusRenderer=null;
   sculptureStage.removeAttribute('aria-busy');
-  document.dispatchEvent(new CustomEvent('portfolio:modal', { detail: { open: false } }));
   playing = modalWasPlaying && !reduced.matches; updateMotion(); if ($('#dimensionButton').getClientRects().length) $('#dimensionButton').focus(); else $('#commandOpen').focus();
 });
 modal.addEventListener('click', e => { if (e.target === modal) modal.close(); });
@@ -206,18 +191,15 @@ $('#dimensionPause').addEventListener('click', () => { sculpturePlaying = !sculp
 $('#speedRange').addEventListener('input', e => {
   const speed = Number(e.target.value); $('#speedValue').textContent = `${Number(speed.toFixed(2))}×`; focusRenderer?.controlSculpture({ speed });
 });
+$('#zoomRange').addEventListener('input', event => {
+  $('#zoomValue').textContent=event.target.value+'%';
+  focusRenderer?.controlSculpture({zoom:Number(event.target.value)/100});
+});
 $('#dimensionReset').addEventListener('click', () => {
+  $('#zoomRange').value='100'; $('#zoomValue').textContent='100%';
   drag.stop(); sculptureRotation = { x: 0, y: 0 }; $('#speedRange').value = String(DEFAULT_MOTION_SPEED); $('#speedValue').textContent = `${DEFAULT_MOTION_SPEED}×`; focusRenderer?.resetSculpture();
 });
 $('#sculpturePulse').addEventListener('click', () => { if (sculpturePlaying) focusRenderer?.controlSculpture({ pulse: 1 }); });
-primaryCanvas.addEventListener('webglcontextlost', async e=>{
-  e.preventDefault();
-  if (!modal.open || !focusRenderer || focusRenderer===sceneModule) return;
-  const sequence=openSequence;
-  focusRenderer.closeSculpture(); focusRenderer=null;
-  await loadScenes();
-  if (sequence===openSequence && modal.open) {enableFallback();syncView();}
-});
 reduced.addEventListener('change', () => { sculpturePlaying = !reduced.matches; syncSculptureControl(); });
 setStage(0); updateMotion();
 $('.scene-dock').hidden = false;
@@ -234,11 +216,8 @@ function selectCore(index) {
   nodes.forEach((node,i)=>node.setAttribute('aria-pressed',String(i===index)));
   $('#coreReadout strong').textContent=$('h3',descriptions[index]).textContent;
   $('#coreReadout p').textContent=$('p',descriptions[index]).textContent;
-  const path=$$('.core-routes path',core)[index];
-  path.getAnimations?.().forEach(a=>a.cancel());
-  if (playing && !reduced.matches) path.animate?.([{strokeDashoffset:1},{strokeDashoffset:0}],{duration:430,easing:'ease-out'});
+  $('#coreIndex').textContent=String(index+1).padStart(2,'0')+' / 04';
 }
-$$('.core-routes path',core).forEach(path=>path.setAttribute('pathLength','1'));
 nodes.forEach((node,i)=>{
   node.addEventListener('focus',()=>selectCore(i));
   node.addEventListener('click',()=>selectCore(i));
@@ -248,3 +227,7 @@ const showArchitecture=$('#openArchitecture');
 showArchitecture.hidden=typeof architecture.showModal!=='function';
 showArchitecture.addEventListener('click',()=>architecture.showModal());
 architecture.addEventListener('click',e=>{if(e.target===architecture)architecture.close();});
+
+import {prepareDownloads, installPreviews} from './src/downloads.js';
+prepareDownloads($$('#cv a[download]'));
+installPreviews($$('#cv .resume-view'));
