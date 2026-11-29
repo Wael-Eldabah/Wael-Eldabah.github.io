@@ -1,6 +1,6 @@
 import {copyEmail} from './src/contact.js';
 import {bindRotation} from './src/rotation.js';
-import { DEFAULT_MOTION_SPEED } from './src/motion.js?v=10.0';
+import { DEFAULT_MOTION_SPEED } from './src/motion.js?v=10.0.1';
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -33,7 +33,7 @@ $('#disperseButton').addEventListener('click', e => {
 // Keep the readable HTML and environment available before loading any 3D code.
 let scenesPromise;
 const loadScenes = () => scenesPromise ||= (async () => {
-  try { sceneModule = await import('./dist/cinematic.js?v=10.0'); sceneModule.initScenes(); sceneModule.setMotion(playing); sceneModule.setSpread(dispersed); }
+  try { sceneModule = await import('./dist/cinematic.js?v=10.0.1'); sceneModule.initScenes(); sceneModule.setMotion(playing); sceneModule.setSpread(dispersed); }
   catch (e) { $('#disperseButton').hidden = true; $('#dimensionButton').hidden = true; console.warn('Artwork fallback active.', e.message); }
 })();
 if ('requestIdleCallback' in window) requestIdleCallback(loadScenes, { timeout: 600 }); else setTimeout(loadScenes, 60);
@@ -177,7 +177,7 @@ $('#dimensionButton').addEventListener('click', async () => {
   sculpturePlaying=modalWasPlaying && !reduced.matches;
   $('#sculptureHint').textContent='Opening sculpture…';
   try {
-    const module=await import('./dist/scene.js?v=10.0');
+    const module=await import('./dist/scene.js?v=10.0.1');
     if (!modal.open || sequence!==openSequence) return;
     const context=primaryCanvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'});
     if (!context || context.isContextLost()) throw new Error('WebGL2 unavailable');

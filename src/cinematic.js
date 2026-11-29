@@ -1,6 +1,6 @@
 import { bindRotation } from './rotation.js';
 import { drawSignalGlobe } from './globe.js';
-import { DEFAULT_MOTION_SPEED } from './motion.js';
+import { DEFAULT_MOTION_SPEED, RenderBudget } from './motion.js';
 // V8: transparent cinematic video inside a shared layered scene. Detailed still
 // artwork is retained while media loads and on browsers without video alpha.
 // Surrounding fragments, particles and light remain independently interactive.
@@ -60,7 +60,7 @@ function syncMedia(){
     else entry.video.pause();
   }
 }
-const artworkFiles={hero:'obsidian-v8.webp',orb:'prism-v8.webp',globe:'eyeguard-crystal.webp',portal:'rift-v8.webp',spire:'spire-v8.webp',rock:'obsidian-shard.webp'};
+const artworkFiles={hero:'obsidian-v8.webp',orb:'prism-v8.webp',globe:'eyeguard-crystal.webp',portal:'rift-v8.webp',spire:'spire-v8.webp',rock:'obsidian-shard-288.webp'};
 function loadArtwork(key){if(!art[key].src)art[key].src=asset(artworkFiles[key]);}
 for (const key of Object.keys(artworkFiles)) {
   const img=new Image(); img.decoding='async'; art[key]=img;
@@ -101,7 +101,7 @@ class CinematicScene {
   constructor(canvas,type,isFocus=false){
     this.canvas=canvas;this.type=type;this.isFocus=isFocus;this.ctx=canvas.getContext('2d',{alpha:true});
     this.frame=0;this.time=0;this.last=0;this.visible=false;this.mx=0;this.my=0;this.px=0;this.py=0;this.energy=0;
-    this.videoBlend=0;
+    this.videoBlend=0; this.budget=new RenderBudget();
     this.fallback=canvas.parentElement.querySelector('.scene-fallback');
     canvas.dataset.state='cinematic-layers';
     canvas.setAttribute('aria-label',`Animated ${({hero:'obsidian sculpture',globe:'geographic signal globe',orb:'angular crystal core',portal:'basalt rift',spire:'layered spire'})[type]} with textured layers, depth, fragments and light`);
@@ -129,7 +129,7 @@ class CinematicScene {
     const {width, height} = this.canvas.getBoundingClientRect();
     this.w = width;
     this.h = height;
-    this.dpr = Math.min(devicePixelRatio || 1, innerWidth <= 800 ? 1.5 : 2, 2300 / Math.max(1, width, height));
+    this.dpr = Math.min(devicePixelRatio || 1, innerWidth <= 800 ? 1.5 : 2, 2300 / Math.max(1, width, height)) * Math.max(this.type==='globe' ? .85 : .64, this.budget.scale);
     const pixelWidth = Math.round(width * this.dpr);
     const pixelHeight = Math.round(height * this.dpr);
     if (this.canvas.width !== pixelWidth) this.canvas.width = pixelWidth;
@@ -148,6 +148,7 @@ class CinematicScene {
   draw(ms){
     this.frame=0;if(document.hidden||!this.visible||!this.w||!this.h)return;
     const move=this.isFocus?focus.playing:playing;
+    if (move && this.last && this.budget.sample(ms-this.last)) this.resize();
     const elapsed = this.last ? Math.min((ms-this.last)/1000, .05) : 0;
     const dt = elapsed * (this.isFocus ? focus.speed : DEFAULT_MOTION_SPEED);
     this.last = ms;
@@ -178,7 +179,7 @@ class CinematicScene {
     const side=Math.min(w,h),scale=Math.min(w/img.naturalWidth,h/img.naturalHeight)*cfg.scale;
     const aw=img.naturalWidth*scale,ah=img.naturalHeight*scale;
     const cx=w*.5+Math.sin(t*.17)*side*.011+px*side*.022,cy=h*.49+Math.sin(t*.44)*side*.012+py*side*.013;
-    c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,w,h);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+    c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,w,h);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';
     const interactiveHero = this.type === 'hero' && !this.isFocus;
     const target = this.isFocus ? focus.pulse : Number(interactiveHero && expanded);
     this.energy += (target - this.energy) * (move && !reduced.matches ? 1 - Math.exp(-6 * elapsed) : 1);

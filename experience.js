@@ -1,4 +1,4 @@
-import { DEFAULT_MOTION_SPEED } from './src/motion.js?v=10.0';
+import { DEFAULT_MOTION_SPEED, RenderBudget } from './src/motion.js?v=10.0.1';
 import { credentials } from './src/credentials.js?v=8.4.1';
 // Cinematic enhancements keep navigation native and all content readable without JS.
 const $ = s => document.querySelector(s);
@@ -61,6 +61,7 @@ function updateChapters() {
   if (current === activeChapter) return;
   activeChapter = current;
   targetTint=chapterTints[current];
+  requestAmbient();
   document.body.style.setProperty('--chapter-tint','rgb('+targetTint.join(',')+')');
   const nextIndex = (current + 1) % chapters.length;
   const next = chapters[nextIndex];
@@ -215,8 +216,9 @@ requestAnimationFrame(updateTrainingScroll);
 // A low-resolution atmosphere: projected geometric fragments, dust, and signal paths.
 // It sits behind the HTML; it never captures pointer or keyboard input.
 const canvas = $('#atmosphereCanvas'), ctx = canvas.getContext('2d');
-const ambientRock = new Image(); ambientRock.src = 'assets/obsidian-shard.webp'; ambientRock.addEventListener('load', requestAmbient);
+const ambientRock = new Image(); ambientRock.src = 'assets/obsidian-shard-288.webp'; ambientRock.addEventListener('load', requestAmbient);
 let frame = 0, lastTime = 0, time = 0, width = 1, height = 1, ratio = 1;
+const ambientBudget = new RenderBudget();
 const particles = Array.from({ length: 52 }, (_, i) => ({ x: ((i * .61803398875) % 1), y: ((i * .41421356237) % 1), depth: .3 + (i % 7) / 10, phase: i * 2.39996 }));
 const smallScreen = matchMedia('(max-width: 800px)');
 function resizeAtmosphere() {
@@ -225,7 +227,7 @@ function resizeAtmosphere() {
     canvas.width = canvas.height = 0;
     return;
   }
-  width = innerWidth; height = innerHeight; ratio = Math.min(devicePixelRatio || 1, 1.2);
+  width = innerWidth; height = innerHeight; ratio = Math.min(devicePixelRatio || 1, 1, 960 / Math.max(1, width));
   canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
   requestAmbient(); requestChapterUpdate();
 }
@@ -233,12 +235,14 @@ function stopAmbient() { cancelAnimationFrame(frame); frame = 0; lastTime = 0; }
 function requestAmbient() { if (ctx && !smallScreen.matches && !frame && !document.hidden) frame = requestAnimationFrame(drawAtmosphere); }
 function drawAtmosphere(ms) {
   frame = 0; if (document.hidden || !ctx) return;
+  if (motion && lastTime) ambientBudget.sample(ms-lastTime);
+  const animateDust = motion && ambientBudget.scale === 1;
   const dt = lastTime ? Math.min((ms - lastTime) / 1000, .05) : 0;
   lastTime = ms;
-  if (motion) time += dt * DEFAULT_MOTION_SPEED;
+  if (animateDust) time += dt * DEFAULT_MOTION_SPEED;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
   const t = time, offset = scrollY * .035;
-  const blend=motion && !reduced.matches ? 1-Math.exp(-dt*3) : 1;
+  const blend=animateDust && !reduced.matches ? 1-Math.exp(-dt*3) : 1;
   tint=tint.map((channel,i)=>channel+(targetTint[i]-channel)*blend);
   const particleTint=tint.map(Math.round).join(',');
   for (const p of particles) {
@@ -254,7 +258,7 @@ function drawAtmosphere(ms) {
     ctx.save(); ctx.translate(cx,cy); ctx.rotate(t*.017+j*2.1); ctx.globalAlpha = .13;
     ctx.drawImage(ambientRock,-size/2,-size/2,size,size); ctx.restore();
   }
-  if (motion) requestAmbient();
+  if (animateDust) requestAmbient();
 }
 function syncMotion() {
   motion = !document.body.classList.contains('motion-paused');

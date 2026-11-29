@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { DEFAULT_MOTION_SPEED } from './motion.js';
+import { DEFAULT_MOTION_SPEED, RenderBudget } from './motion.js';
 
 const MINT = 0x8effe0, VIOLET = 0x8841ff;
 const clamp = THREE.MathUtils.clamp;
@@ -70,6 +70,7 @@ function fracturedBox(seed) {
 class ObsidianView {
   constructor(canvas, context) {
     this.canvas = canvas;
+    this.budget = new RenderBudget();
     rand = random(84721);
     sparkMap = glowTexture();
     bumpMap = rockTexture();
@@ -155,13 +156,12 @@ class ObsidianView {
     this.dust = new THREE.Points(geom, new THREE.PointsMaterial({ color: MINT, size: .028, map: sparkMap, transparent: true, opacity: .66, blending: THREE.AdditiveBlending, depthWrite: false })); this.scene.add(this.dust);
     sparkle(this.group, VIOLET, 1.5, new THREE.Vector3(.15, -.15, 1.51));
     sparkle(this.group, MINT, .6, new THREE.Vector3(-1.3, 1.1, 1.12));
-    this.explosion = 0;
   }
 
   resize() {
     const {width,height} = this.canvas.getBoundingClientRect();
     if (!width || !height) return;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5, 1150 / Math.max(width,height)));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5, 1150 / Math.max(width,height)) * this.budget.scale);
     this.renderer.setSize(width,height,false);
     this.camera.aspect = width/height;
     this.camera.position.set(0,.1,Math.max(11.8,10/this.camera.aspect));
@@ -178,6 +178,7 @@ class ObsidianView {
   paint(ms) {
     this.frame = 0;
     const state = this.state;
+    if (state.playing && this.previous && this.budget.sample(ms-this.previous)) this.resize();
     const dt = this.previous ? Math.min(.05,(ms-this.previous)/1000) : 0;
     this.previous = ms;
     if (state.playing) this.time += dt*state.speed;

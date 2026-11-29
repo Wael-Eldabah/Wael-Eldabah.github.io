@@ -217,7 +217,7 @@ footer { padding-bottom: 88px; }
 .skip:focus { top:12px }
 .scroll-track { position:fixed; inset:0 0 auto; height:2px; z-index:90; pointer-events:none }
 .scroll-track i { display:block; height:100%; width:100%; transform:scaleX(0); transform-origin:left; background:linear-gradient(90deg,var(--mint),var(--violet)) }
-.grain { position:fixed; inset:0; z-index:50; opacity:.018; pointer-events:none; background-image:url('data:image/svg+xml,%3Csvg viewBox="0 0 150 150" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="n"%3E%3CfeTurbulence baseFrequency=".8" numOctaves="2" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="150" height="150" filter="url(%23n)"/%3E%3C/svg%3E') }
+.grain { position:fixed; inset:0; z-index:50; opacity:.018; pointer-events:none; background: url('assets/paper-grain.png') repeat }
 .brand { display:flex; align-items:center; gap:17px; white-space:nowrap; font-size:12px; font-weight:700; letter-spacing:.17em }
 .brand svg { width:36px; height:38px; overflow:visible }
 .desktop-nav a { height:100%; display:flex; align-items:center; position:relative; gap:10px; font:9px var(--mono); letter-spacing:.07em; color:#d1d6db; transition:color .25s }
@@ -587,7 +587,7 @@ footer>a:last-child { margin-left:auto; font-size:7px }
 .world-atmosphere { position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none; background:#04090e }
 .world-atmosphere canvas { position:absolute; inset:0; width:100%; height:100%; opacity:.6 }
 .ambient-aurora { position:absolute; inset:-25%; opacity:.6; background:radial-gradient(ellipse at 72% 40%,#6e2eb633,transparent 43%),radial-gradient(ellipse at 22% 72%,#249a7c24,transparent 40%); animation:aurora-drift 24s ease-in-out infinite alternate }
-.hero-fog { position:absolute; inset:40% -10% -10%; z-index:2; pointer-events:none; background:radial-gradient(ellipse at 62% 60%,#bbbce323,transparent 55%); mix-blend-mode:screen; animation:mist-drift 16s ease-in-out infinite alternate }
+.hero-fog { position:absolute; inset:40% -10% -10%; z-index:2; pointer-events:none; background:radial-gradient(ellipse at 62% 60%,#bbbce323,transparent 55%); animation:mist-drift 16s ease-in-out infinite alternate }
 .water-caustics { position:absolute; inset:-35px 0 0; opacity:.3; overflow:hidden; background:repeating-linear-gradient(0deg,transparent 0 5px,#b3ffe52b 6px,transparent 8px),radial-gradient(ellipse at 56% 55%,#966aff77,transparent 42%); mask-image:linear-gradient(90deg,transparent 18%,black 40%,black 75%,transparent); animation:water-light 5s ease-in-out infinite alternate }
 .portrait-image { object-position:50% 35%; filter:saturate(.68) contrast(1.04) brightness(.91) }
 .portrait-panel:hover .portrait-image { filter:saturate(.9) contrast(1.04) brightness(.97) }
@@ -2027,7 +2027,8 @@ html[data-ready="true"] .motion-paused .reveal { opacity:1;translate:none;transi
   .timeline-energy::after{display:block;inset:0;width:2px;background:linear-gradient(#ad96cf,#b5eed7);transform-origin:top;transform:scaleY(var(--spine,0));animation:none}
   .experience-row::before{background:#162328;border-color:#67817d;box-shadow:none}
   .experience-row.milestone-lit::before{background:#b9edda;box-shadow:0 0 9px #8ccbb183}
-  .ambient-aurora{background:radial-gradient(ellipse at 70% 43%,currentColor,transparent 53%);color:var(--chapter-tint,#87c8bc);opacity:.10}
+  .world-atmosphere{contain:strict}
+  .ambient-aurora{inset:0;animation:none;background:radial-gradient(ellipse at 70% 43%,currentColor,transparent 63%);color:var(--chapter-tint,#87c8bc);opacity:.10}
   @media(max-width:1150px){.chapter-rail{display:none}}
   @media(max-width:700px){.kraken-project{grid-template-columns:minmax(0,1fr)}.kraken-art{border-right:0;border-bottom:1px solid #39464d}.sandbox-drawing{max-height:240px}.core-nodes button{padding-inline:2px;font-size:.75rem}.core-actions{gap:.4rem .8rem}}
   @media(max-width:420px){#chapterName{display:none}.scene-dock a,.scene-dock button{padding-inline:.5rem}.globe-help{font-size:.7rem}}
