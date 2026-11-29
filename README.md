@@ -24,7 +24,7 @@ Videos are approximately 10 seconds long and use VP9 alpha. Each scene streams o
 
 The EyeGuard feature uses a Canvas geographic globe with filled, shaded Natural Earth geography, D3 horizon clipping, atmospheric lighting, decorative city clusters, a faceted glass perimeter and illustrative signal routes. Workflow changes update its accent; it is not live telemetry.
 
-Default motion runs at **2×** the previous scene clock: sculptures, video playback, atmosphere and continuous CSS ambience. The sculpture speed control spans 0.5–4× and Reset restores 2×. Finite UI entrances keep their original timing.
+Default motion runs at **1.15×** real time: sculptures, video playback, atmosphere and continuous CSS ambience. The sculpture speed control spans 0.5–4× and Reset restores 1.15×. Finite UI entrances keep their original timing.
 
 Canvas animation follows the display refresh, clamps simulation steps at 50 ms, pauses outside the viewport and when the page is hidden, and obeys the site's pause controls and reduced-motion preference. Decorative CSS animations also pause outside the viewport. On small screens the full-page particle canvas is disabled while the interactive artwork stays available. Pointer effects are limited to a mouse and stop with global pause. These are implementation behaviors, not a measured device-performance guarantee.
 
@@ -38,7 +38,7 @@ node scripts/check-motion.mjs
 npm run serve
 ```
 
-Use Node.js 20.11+ and Python for the simple static server. GitHub Pages serves the committed files; it does not run the Node build. Commit `dist/cinematic.js` whenever its source changes. Old Three.js source and bundle are historical and are not loaded by the main page.
+Use Node.js 20.11+ and Python for the simple static server. GitHub Pages serves the committed files; it does not run the Node build. Commit `dist/cinematic.js` whenever its source changes. Opening the sculpture dialog imports the standalone Three.js bundle in `dist/scene.js`. It releases its renderer, materials and render targets on close. Browsers without WebGL2 retain the layered Canvas view. Commit both renderer bundles after rebuilding.
 
 `scripts/verify.mjs` checks local assets and anchors, unique IDs, font-family wiring, native WebM assets and CV file signatures. Verification scope and remaining limits are in `docs/verification/v8.4.md`; the Cisco course addition is recorded in `docs/verification/v8.4.1.md`.
 

@@ -129,9 +129,9 @@ function drawGlow(ctx, plates, x, y, radius, rgb, opacity) {
   ctx.restore();
 }
 
-export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, compact = false, dpr = 1) {
+export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, compact = false, dpr = 1, longitude = 0, latitude = 0) {
   const r = Math.min(w * .35, h * (compact ? .44 : .36)), cx = w * .5, cy = h * (compact ? .51 : .48);
-  const yaw = -.35 + time * .1 + px * .13, pitch = .22 + py * .08;
+  const yaw = -.35 + px * .08 + longitude, pitch = .22 + py * .06 + latitude;
   const ca = Math.cos(yaw), sa = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const color = palettes[stage % palettes.length];
   const project = v => {
@@ -190,15 +190,16 @@ export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, 
       ctx.strokeStyle = i % 2 ? 'rgba(175,249,228,.22)' : 'rgba(186,158,255,.24)'; ctx.lineWidth = .65; ctx.stroke();
     }
   }
+  const cadence=[.19,.33,.24,.13][stage], tailLength=[3,7,5,2][stage], intensity=[.4,.7,.54,.32][stage];
   connections.forEach(([from, to], i) => {
     const a = hubs[from], b = hubs[to];
     line(routes[i], `rgba(${i % 2 ? '190,146,255' : color},.58)`, compact ? .7 : 1);
-    const p = project(arcPoint(a, b, (time * .22 + i * .173) % 1));
+    const p = project(arcPoint(a, b, (time * cadence + i * .173) % 1));
     if (p.z > .03) {
       // A short fading tail makes the signal direction legible.
-      const u=(time*.22+i*.173)%1;
-      for(let j=1;j<=5;j++){const tail=project(arcPoint(a,b,Math.max(0,u-j*.014)));if(tail.z>.03){ctx.beginPath();ctx.arc(tail.x,tail.y,Math.max(.45,1.6-j*.21),0,TAU);ctx.fillStyle=`rgba(${color},${.65-j*.1})`;ctx.fill();}}
-      light(p.x, p.y, compact ? 7 : 11, color, .5);
+      const u=(time*cadence+i*.173)%1;
+      for(let j=1;j<=tailLength;j++){const tail=project(arcPoint(a,b,Math.max(0,u-j*.014)));if(tail.z>.03){ctx.beginPath();ctx.arc(tail.x,tail.y,Math.max(.45,1.6-j*.21),0,TAU);ctx.fillStyle=`rgba(${color},${.7*(1-j/(tailLength+1))})`;ctx.fill();}}
+      light(p.x, p.y, compact ? 7 : 11, color, intensity);
       ctx.beginPath(); ctx.arc(p.x, p.y, compact ? 1.25 : 1.8, 0, TAU); ctx.fillStyle = '#effffb'; ctx.fill();
     }
   });
@@ -206,7 +207,7 @@ export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, 
     const p = project(v); if (p.z < .03) return;
     light(p.x, p.y, compact ? 8 : 13, color, .35);
     ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, TAU); ctx.fillStyle = i ? `rgb(${color})` : '#f4fffc'; ctx.fill();
-    ctx.beginPath(); ctx.arc(p.x, p.y, 5 + (Math.sin(time * 1.6 + i) + 1) * 2, 0, TAU);
+    ctx.beginPath(); ctx.arc(p.x, p.y, 5 + (Math.sin(time * cadence * 8 + i) + 1) * 2, 0, TAU);
     ctx.strokeStyle = `rgba(${color},.3)`; ctx.lineWidth = .65; ctx.stroke();
   });
   drawOrbit(ctx,cx,cy,r,color,compact,true);
@@ -215,7 +216,7 @@ export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, 
   if(!compact && w>280 && cairo.z>.35){
     const x=cairo.x+r*.22,y=cairo.y-r*.19;
     ctx.beginPath();ctx.moveTo(cairo.x+5,cairo.y-4);ctx.lineTo(x,y);ctx.lineTo(x+r*.22,y);ctx.strokeStyle='rgba(183,244,226,.55)';ctx.lineWidth=.6;ctx.stroke();
-    ctx.font=`500 ${Math.max(7,Math.min(10,r*.048))}px monospace`;ctx.fillStyle='#ceeee7';ctx.fillText('CAIRO',x+3,y-5);
+    ctx.font=`500 ${Math.max(10,Math.min(12,r*.066))}px monospace`;ctx.fillStyle='#ceeee7';ctx.fillText('CAIRO',x+3,y-5);
   }
   light(cx - r * .62, cy - r * .67, r * .16, '221,255,250', .28);
   ctx.restore();

@@ -1,3 +1,4 @@
+import {copyEmail} from './contact.js';
 const palette = document.querySelector('#commandPalette');
 const trigger = document.querySelector('#commandOpen');
 const search = document.querySelector('#commandSearch');
@@ -12,20 +13,26 @@ const destinations = [
   ['Experience', '#experience'], ['CVs', '#cv'], ['Contact', '#contact'],
   ['Open Industry CV', document.querySelector('[aria-label="View Industry CV"]').getAttribute('href')],
   ['Open Academic & Research CV', document.querySelector('[aria-label="View Academic and Research CV"]').getAttribute('href')],
+  ['GitHub', document.querySelector('.contact-actions a[href*="github.com"]').href],
+  ['LinkedIn', document.querySelector('.contact-actions a[href*="linkedin.com"]').href],
   ['Verify eJPT on INE', document.querySelector('.exam-actions a').href]
 ];
 let opener;
-let destinationFocus;
+let destinationFocus, afterClose;
 function render() {
   const query = search.value.trim().toLowerCase();
   const fragment = document.createDocumentFragment();
-  const actions = [...destinations, ['Copy email address', 'copy'], [motion.getAttribute('aria-pressed') === 'true' ? 'Play animation' : 'Pause animation', 'motion']];
+  const split=document.querySelector('#disperseButton');
+  const actions = [...destinations, ['Enter 3D scene','scene'], [split.getAttribute('aria-pressed')==='true'?'Reassemble sculpture':'Split sculpture','split'], ['Copy email address', 'copy'], [motion.getAttribute('aria-pressed') === 'true' ? 'Play animation' : 'Pause animation', 'motion']];
   for (const [name, target] of actions) {
     if (!(name + ' ' + (target === 'copy' ? email : '')).toLowerCase().includes(query)) continue;
-    const action = target === 'copy' || target === 'motion';
+    const action = ['copy','motion','scene','split'].includes(target);
     const el = document.createElement(action ? 'button' : 'a');
     if (action) { el.type = 'button'; el.dataset.action = target; }
-    else el.setAttribute('href', target);
+    else {
+      el.setAttribute('href',target);
+      if (!target.startsWith('#')) {el.target='_blank';el.rel='noopener noreferrer';}
+    }
     el.textContent = name;
     fragment.append(el);
   }
@@ -45,6 +52,7 @@ trigger.addEventListener('click', openPalette);
 closeButton.addEventListener('click', () => palette.close());
 palette.addEventListener('click', event => { if (event.target === palette) palette.close(); });
 palette.addEventListener('close', () => {
+  if (afterClose) { const run=afterClose; afterClose=null;run();return; }
   if (destinationFocus) {
     destinationFocus.setAttribute('tabindex', '-1');
     destinationFocus.focus({preventScroll:true});
@@ -56,9 +64,15 @@ list.addEventListener('click', async event => {
   const item = event.target.closest('a,button');
   if (!item) return;
   if (item.dataset.action === 'copy') {
-    try { await navigator.clipboard.writeText(email); status.textContent = 'Email address copied.'; }
-    catch { status.textContent = 'Email: ' + email; }
-    return;
+    await copyEmail(); return;
+  }
+  if (item.dataset.action==='scene' || item.dataset.action==='split') {
+    const scene=item.dataset.action==='scene';
+    afterClose=()=>{
+      if (!scene) location.hash='home';
+      document.querySelector(scene?'#dimensionButton':'#disperseButton').click();
+    };
+    palette.close();return;
   }
   if (item.dataset.action === 'motion') {
     if (motion.disabled) { status.textContent = 'Your device prefers reduced motion.'; return; }

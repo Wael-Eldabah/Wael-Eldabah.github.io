@@ -1,3 +1,4 @@
+import { bindRotation } from './rotation.js';
 import { drawSignalGlobe } from './globe.js';
 import { DEFAULT_MOTION_SPEED } from './motion.js';
 // V8: transparent cinematic video inside a shared layered scene. Detailed still
@@ -106,6 +107,19 @@ class CinematicScene {
     canvas.setAttribute('aria-label',`Animated ${({hero:'obsidian sculpture',globe:'geographic signal globe',orb:'angular crystal core',portal:'basalt rift',spire:'layered spire'})[type]} with textured layers, depth, fragments and light`);
     this.resizeObserver=new ResizeObserver(()=>{this.resize();this.request();});this.resizeObserver.observe(canvas);
     this.observer=new IntersectionObserver(([e])=>{this.visible=e.isIntersecting;if(this.visible){loadArtwork(this.type);loadArtwork('rock');this.request();}else this.stop();syncMedia();},{rootMargin:'90px'});this.observer.observe(canvas);
+    this.longitude=0; this.latitude=0;
+    if (type==='globe') {
+      this.drift=1; this.targetDrift=1; this.orbitAngle=0;
+      this.orbitInput=bindRotation(canvas,{
+        onDrag:active=>{ this.targetDrift=active ? 0 : 1; },
+        allowCoast:()=>playing && !reduced.matches && this.visible && !modalOpen,
+        rotate:(dx,dy)=>{
+          this.longitude+=dx;
+          this.latitude=clamp(this.latitude+dy,-1.3,1.3);
+          this.request();
+        }
+      });
+    }
     const parent=canvas.parentElement;
     parent.addEventListener('pointermove',e=>{if(!playing||reduced.matches||!finePointer.matches||e.pointerType!=='mouse'||this.isFocus)return;const r=parent.getBoundingClientRect();this.mx=clamp((e.clientX-r.left)/r.width*2-1,-1,1);this.my=clamp((e.clientY-r.top)/r.height*2-1,-1,1);this.request();},{passive:true});
     parent.addEventListener('pointerleave',()=>{this.mx=0;this.my=0;if(playing)this.request();});
@@ -145,7 +159,11 @@ class CinematicScene {
     if(!c)return;
     if(this.type==='globe'){
       c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,w,h);
-      drawSignalGlobe(c,w,h,t,signalStage,this.px,this.py,false,this.dpr);
+      if (move) {
+        this.drift+=(this.targetDrift-this.drift)*(1-Math.exp(-6*elapsed));
+        this.orbitAngle+=dt*.065*this.drift;
+      }
+      drawSignalGlobe(c,w,h,t,signalStage,this.px,this.py,false,this.dpr,this.longitude+this.orbitAngle,this.latitude);
       if(this.fallback)this.fallback.style.visibility='hidden';
       this.canvas.dataset.media='geographic-globe';this.canvas.dataset.frame=String(Math.round(t*30));
       if(move)this.request();return;
@@ -217,7 +235,7 @@ class CinematicScene {
     if(move)this.request();
   }
 }
-export function setMotion(value){playing=value;for(const view of views){view.stop();if(!value)view.mx=view.my=view.px=view.py=0;view.request();}syncMedia();}
+export function setMotion(value){playing=value;for(const view of views){view.stop();if(!value){view.orbitInput?.stop();view.mx=view.my=view.px=view.py=0;}view.request();}syncMedia();}
 export function setSpread(value){expanded=value;for(const view of views)if(view.type==='hero')view.request();}
 export function openSculpture(canvas){focus.open=true;focus.playing=!reduced.matches;if(!focusView)focusView=new CinematicScene(canvas,'hero',true);focusView.resize();focusView.visible=true;focusView.request();syncMedia();return{renderer:'cinematic-layers',playing:focus.playing};}
 export function closeSculpture(){focus.open=false;focusView?.stop();syncMedia();}

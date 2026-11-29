@@ -1,4 +1,4 @@
-import { DEFAULT_MOTION_SPEED } from './src/motion.js?v=8.4';
+import { DEFAULT_MOTION_SPEED } from './src/motion.js?v=10.0';
 import { credentials } from './src/credentials.js?v=8.4.1';
 // Cinematic enhancements keep navigation native and all content readable without JS.
 const $ = s => document.querySelector(s);
@@ -9,12 +9,12 @@ let motion = !document.body.classList.contains('motion-paused');
 const motionButton = $('#globalMotion');
 
 const chapters = [
-  ['home', 'INTRODUCTION'], ['work', 'EYEGUARD'], ['credentials', 'CREDENTIALS'],
+  ['home', 'INTRODUCTION'], ['work', 'PROJECTS'], ['credentials', 'CREDENTIALS'],
   ['about', 'APPROACH'], ['research', 'RESEARCH'], ['experience', 'EXPERIENCE'],
   ['cv', 'CVs'], ['contact', 'OPEN CHANNEL']
 ].map(([id, name]) => ({ element: document.getElementById(id), id, name }));
 const scrollLine = $('#scrollLine');
-const navLinks = $$('.desktop-nav a, .mobile-nav a, .header-cv');
+const navLinks = $$('.desktop-nav a, .mobile-nav a, .header-cv, .chapter-rail a');
 let activeChapter = -1, scrollFrame = 0;
 // Pause decorative CSS work in sections outside the viewport, as well as canvases.
 if ('IntersectionObserver' in window) {
@@ -23,6 +23,13 @@ if ('IntersectionObserver' in window) {
   }, {rootMargin: '80px'});
   chapters.forEach(({element}) => sectionVisibility.observe(element));
 }
+const rail=$('.chapter-rail');
+rail.hidden=false;
+const milestones=$$('.experience-row');
+const artSections=chapters.filter(c=>c.element.querySelector('.chapter-art')).map(c=>({...c,art:c.element.querySelector('.chapter-art')}));
+const chapterTints=[[136,209,194],[123,216,207],[185,161,202],[144,183,201],[156,147,214],[145,195,186],[169,192,192],[148,221,194]];
+let tint=chapterTints[0].slice(), targetTint=tint;
+let hoveredSurface;
 function updateChapters() {
   scrollFrame = 0;
   const viewport = innerHeight;
@@ -32,6 +39,20 @@ function updateChapters() {
   let current = 0;
   for (let i = 1; i < tops.length && tops[i] < viewport * .38; i++) current = i;
   const progress = range > 0 ? Math.min(1, Math.max(0, offset / range)) : 0;
+  const marker=viewport*.59;
+  const rows=milestones.map(el=>el.getBoundingClientRect().top+16);
+  const spine=$('.timeline-energy').getBoundingClientRect();
+  const clamp01=v=>Math.min(1,Math.max(0,v));
+  hoveredSurface?.();
+  rail.style.setProperty('--progress',progress);
+  $('.timeline-energy').style.setProperty('--spine',clamp01((marker-spine.top)/Math.max(1,spine.height)));
+  milestones.forEach((el,i)=>el.classList.toggle('milestone-lit',rows[i]<=marker));
+  for (const section of artSections) {
+    const index=chapters.findIndex(c=>c.id===section.id);
+    const height=tops[index+1]-tops[index];
+    const fraction=clamp01((viewport-tops[index])/(viewport+height));
+    section.art.style.setProperty('--chapter-offset',motion && !reduced.matches ? (32*fraction-16).toFixed(1)+'px':'0px');
+  }
   scrollLine.style.transform = `scaleX(${progress})`;
   if (current === 0 || activeChapter === 0) {
     const lift = motion && !reduced.matches ? Math.min(23, Math.max(0, -tops[0] * .04)) : 0;
@@ -39,6 +60,8 @@ function updateChapters() {
   }
   if (current === activeChapter) return;
   activeChapter = current;
+  targetTint=chapterTints[current];
+  document.body.style.setProperty('--chapter-tint','rgb('+targetTint.join(',')+')');
   const nextIndex = (current + 1) % chapters.length;
   const next = chapters[nextIndex];
   $('#chapterNumber').textContent = String(nextIndex + 1).padStart(2, '0');
@@ -51,16 +74,22 @@ function updateChapters() {
     if (selected) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
   });
   document.body.dataset.chapter = chapters[current].id;
+  if (motion && !reduced.matches) {
+    for (const control of $$('.dock-hero, #dockStage, #dockEmail, #dockTop')) {
+      control.getAnimations().forEach(animation => animation.cancel());
+      control.animate([{opacity:.35,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}], {duration:180,easing:'ease-out'});
+    }
+  }
 }
 function requestChapterUpdate() { if (!scrollFrame) scrollFrame = requestAnimationFrame(updateChapters); }
-addEventListener('scroll', requestChapterUpdate, { passive: true });
+addEventListener('scroll', requestChapterUpdate, { passive: true, capture: true });
 addEventListener('resize', requestChapterUpdate, { passive: true });
 $$('.story-grid,.resume-options,.experience-list').forEach(grid => [...grid.children].forEach((card, i) => card.style.setProperty('--reveal-delay', `${Math.min(i * 65, 195)}ms`)));
 
 // The target geometry is sampled on entry. Each active surface owns a finite easing loop.
 const resetPointers = [];
 for (const surface of $$('[data-tilt], .exam-card, .training-tile, .resume-option, .mint-button')) {
-  let frame = 0, last = 0, bounds;
+  let frame = 0, last = 0, bounds, point;
   let x = 0, y = 0, targetX = 0, targetY = 0;
   const magnetic = surface.classList.contains('mint-button');
   function paint() {
@@ -88,11 +117,12 @@ for (const surface of $$('[data-tilt], .exam-card, .training-tile, .resume-optio
     paint();
   }
   function schedule() { if (!frame) frame = requestAnimationFrame(settle); }
-  surface.addEventListener('pointerenter', e => {
-    if (e.pointerType === 'mouse' && finePointer.matches) bounds = surface.getBoundingClientRect();
-  });
-  surface.addEventListener('pointermove', e => {
-    if (!bounds || !motion || reduced.matches || !finePointer.matches || e.pointerType !== 'mouse') return;
+  function refreshBounds() {
+    if (!point || !motion || reduced.matches) return;
+    bounds=surface.getBoundingClientRect();
+    updateTarget(point);
+  }
+  function updateTarget(e) {
     targetX = Math.max(-1, Math.min(1, 2 * (e.clientX - bounds.left) / bounds.width - 1));
     targetY = Math.max(-1, Math.min(1, 2 * (e.clientY - bounds.top) / bounds.height - 1));
     if (magnetic) {
@@ -100,9 +130,16 @@ for (const surface of $$('[data-tilt], .exam-card, .training-tile, .resume-optio
       targetX /= length; targetY /= length;
     }
     schedule();
-  }, { passive: true });
+  }
+  surface.addEventListener('pointermove',e=>{
+    if (e.pointerType!=='mouse' || !finePointer.matches || !motion || reduced.matches) return;
+    point={clientX:e.clientX,clientY:e.clientY};
+    hoveredSurface=refreshBounds;
+    if (!bounds) refreshBounds(); else updateTarget(point);
+  },{passive:true});
   surface.addEventListener('pointerleave', () => {
-    bounds = null; targetX = targetY = 0;
+    if(hoveredSurface===refreshBounds)hoveredSurface=null;
+    point=bounds=null; targetX = targetY = 0;
     if (x || y || frame) schedule();
   });
   resetPointers.push(() => {
@@ -201,11 +238,14 @@ function drawAtmosphere(ms) {
   if (motion) time += dt * DEFAULT_MOTION_SPEED;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
   const t = time, offset = scrollY * .035;
+  const blend=motion && !reduced.matches ? 1-Math.exp(-dt*3) : 1;
+  tint=tint.map((channel,i)=>channel+(targetTint[i]-channel)*blend);
+  const particleTint=tint.map(Math.round).join(',');
   for (const p of particles) {
     const x = p.x * width + Math.sin(t * .12 + p.phase) * 18;
     const y = ((p.y * height + t * 3 * p.depth - offset) % height + height) % height;
     const alpha = .18 + Math.sin(t * .7 + p.phase) * .1;
-    ctx.fillStyle = `rgba(${p.depth > .65 ? '178,142,255' : '148,235,216'},${alpha})`;
+    ctx.fillStyle = `rgba(${p.depth > .65 ? particleTint : '148,191,188'},${alpha})`;
     ctx.fillRect(x, y, p.depth > .7 ? 1.6 : .8, p.depth > .7 ? 1.6 : .8);
   }
   if (ambientRock.complete && ambientRock.naturalWidth) for (let j = 0; j < 3; j++) {

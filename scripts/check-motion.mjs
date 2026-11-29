@@ -8,13 +8,13 @@ function setup(reduced=false, width=390, connection={}) {
   const frames=new Map(), observers=[], videos=[], events=new Map();let next=0, now=1000;
   let clips=0;
   const ctx=new Proxy({}, {get:(_,key)=>key==='clip'?()=>{clips++;}:key.startsWith('create')?()=>({addColorStop:noop}):noop,set:()=>true});
-  const makeCanvas=()=>({width:0,height:0,dataset:{},getContext:()=>ctx,setAttribute:noop,getBoundingClientRect:()=>({width:390,height:400}),parentElement:{querySelector:()=>({style:{}}),classList:{add:noop},addEventListener:noop}});
+  const makeCanvas=()=>({width:0,height:0,dataset:{},getContext:()=>ctx,addEventListener:noop,setAttribute:noop,getBoundingClientRect:()=>({width:390,height:400}),parentElement:{querySelector:()=>({style:{}}),classList:{add:noop},addEventListener:noop}});
   const canvases=Object.fromEntries(['heroCanvas','orbCanvas','aboutCanvas','researchCanvas','experienceCanvas'].map(id=>[id,makeCanvas()]));
   const document={hidden:false,getElementById:id=>canvases[id],querySelector:()=>({}),addEventListener:(name,fn)=>events.set(name,fn),createElement(type){
     if(type==='canvas')return makeCanvas();
     const v={setAttribute:noop,addEventListener:noop,paused:true,pause(){this.paused=true;},canPlayType:()=>'probably',play(){this.paused=false;return Promise.resolve();}};videos.push(v);return v;
   }};
-  const context=vm.createContext({document,URL,console,navigator:{connection},devicePixelRatio:2,innerWidth:width,
+  const context=vm.createContext({document,URL,console,AbortController,navigator:{connection},devicePixelRatio:2,innerWidth:width,
     Image:class{complete=true;naturalWidth=1254;naturalHeight=1254;},
     matchMedia:q=>({matches:q.includes('reduced-motion') ? reduced : q.includes('max-width') && width<=800,addEventListener:noop}),
     ResizeObserver:class{observe(){}},IntersectionObserver:class{constructor(fn){this.fn=fn;}observe(target){observers.push({target,fn:this.fn});}},
@@ -29,22 +29,22 @@ function setup(reduced=false, width=390, connection={}) {
 for (const hz of [60,120]) {
   const fast=setup();fast.tick();
   for (let frame=0;frame<hz;frame++) fast.tick(1000/hz);
-  assert.equal(Number(fast.canvases.heroCanvas.dataset.frame),60,'2× should advance two scene seconds per second');
+  assert(Math.abs(Number(fast.canvases.heroCanvas.dataset.frame)-34.5)<=.51,'1.15× clock across refresh rates');
 }
 const s=setup();s.tick();
 const start=Number(s.canvases.heroCanvas.dataset.frame), globeStart=Number(s.canvases.orbCanvas.dataset.frame);s.advance();
-assert.equal(Number(s.canvases.heroCanvas.dataset.frame)-start,30,'2× must advance one scene second in 500 ms');
-assert.equal(Number(s.canvases.orbCanvas.dataset.frame)-globeStart,30,'Globe shares the accelerated scene clock');
-assert(s.videos.every(v=>v.playbackRate===2));
+assert.equal(Number(s.canvases.heroCanvas.dataset.frame)-start,17,'1.15× clock in 500 ms');
+assert.equal(Number(s.canvases.orbCanvas.dataset.frame)-globeStart,17,'Globe shares the accelerated scene clock');
+assert(s.videos.every(v=>v.playbackRate===1.15));
 s.api.setMotion(false);s.tick();const paused=s.canvases.orbCanvas.dataset.frame;s.advance();assert.equal(s.canvases.orbCanvas.dataset.frame,paused);assert.equal(s.frames.size,0);
 // A workflow selection repaints the paused globe without restarting movement.
 s.events.get('portfolio:stage')({detail:{index:2}});s.tick();assert.equal(s.canvases.orbCanvas.dataset.frame,paused);assert.equal(s.frames.size,0);
 const focus=s.makeCanvas();s.api.openSculpture(focus);s.api.controlSculpture({speed:1});s.tick();const one=Number(focus.dataset.frame);s.advance();assert.equal(Number(focus.dataset.frame)-one,15);
-s.api.resetSculpture();const reset=Number(focus.dataset.frame);s.advance();assert.equal(Number(focus.dataset.frame)-reset,30);assert(s.videos.every(v=>v.playbackRate===2));
+s.api.resetSculpture();const reset=Number(focus.dataset.frame);s.advance();assert.equal(Number(focus.dataset.frame)-reset,17);assert(s.videos.every(v=>v.playbackRate===1.15));
 s.api.controlSculpture({playing:false});s.tick();const focusPaused=focus.dataset.frame;s.advance();assert.equal(focus.dataset.frame,focusPaused);s.api.closeSculpture();
 s.api.setMotion(true);s.tick();s.document.hidden=true;s.events.get('visibilitychange')();assert.equal(s.frames.size,0);
 const r=setup(true);r.tick();r.advance();assert.equal(r.canvases.orbCanvas.dataset.frame,'0');assert.equal(r.frames.size,0);assert.equal(r.api.openSculpture(r.makeCanvas()).playing,false);
-console.log('Passed: 2× scene clock and video rate, 1× override, 2× reset, global/focus pause, paused stage updates, hidden-page pause, reduced motion.');
+console.log('Passed: 1.15× scene clock and video rate, 1× override, 1.15× reset, global/focus pause, paused stage updates, hidden-page pause, reduced motion.');
 
 assert(s.videos[0].src.endsWith('/motion/obsidian-mobile.webm'));
 assert(s.videos[1].src.endsWith('/motion/prism-mobile.webm'));
