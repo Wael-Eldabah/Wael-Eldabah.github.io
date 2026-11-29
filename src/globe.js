@@ -165,16 +165,18 @@ export function drawSignalGlobe(ctx, w, h, time = 0, stage = 0, px = 0, py = 0, 
   ctx.beginPath();geographicPath(geography);ctx.fillStyle=plates.surface;ctx.fill();
   ctx.strokeStyle='rgba(188,247,238,.55)';ctx.lineWidth=compact?.5:.65;ctx.stroke();
   for (const circle of grid) line(circle, 'rgba(137,187,223,.12)', .5);
+  ctx.fillStyle='#a9ede9';
   for (const point of dots) {
     const p = project(point); if (p.z < .02) continue;
-    ctx.fillStyle = `rgba(169,237,233,${.12 + p.z * .27})`;
+    ctx.globalAlpha=.12+p.z*.27;
     const d = (compact ? .65 : .75) + p.z * .4;
     ctx.fillRect(p.x - d / 2, p.y - d / 2, d, d);
   }
   // Small warm clusters give the dark hemisphere scale without implying live traffic.
+  ctx.fillStyle='#ffd6a1';
   for (const point of cityLights) {
     const p=project(point);if(p.z<.04)continue;
-    ctx.fillStyle=`rgba(255,214,161,${.32+p.z*.48})`;ctx.fillRect(p.x,p.y,compact?.6:.85,compact?.6:.85);
+    ctx.globalAlpha=.32+p.z*.48;ctx.fillRect(p.x,p.y,compact?.6:.85,compact?.6:.85);
   }
   ctx.restore();
   ctx.drawImage(plates.front,0,0,w,h);

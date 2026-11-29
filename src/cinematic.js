@@ -26,6 +26,14 @@ function glowTexture(color) {
   return tile;
 }
 const views = [];
+// The four readings change the orbit plane, stone spacing and the direction of the key light.
+const containmentPoses = [
+  {turn:-.035, ring:-.15, spread:.02, lift:0, keyX:-.22},
+  {turn:.055, ring:.15, spread:.035, lift:-.012, keyX:.19},
+  {turn:-.015, ring:-.37, spread:-.04, lift:.014, keyX:.04},
+  {turn:.025, ring:.025, spread:.01, lift:0, keyX:-.1}
+];
+let krakenStage = 0;
 let signalStage = 0;
 let playing = !reduced.matches, modalOpen = false, focusView;
 const focus = {zoom:1,open:false,playing:!reduced.matches,speed:DEFAULT_MOTION_SPEED,rotationX:0,rotationY:0,pulse:0};
@@ -61,23 +69,25 @@ function syncMedia(){
     else entry.video.pause();
   }
 }
-const artworkFiles={hero:'obsidian-v8.webp',orb:'prism-v8.webp',globe:'eyeguard-crystal.webp',portal:'rift-v8.webp',spire:'spire-v8.webp',rock:'obsidian-shard-288.webp'};
+const artworkFiles={kraken:'kraken-containment.webp?v=11.1',hero:'obsidian-v8.webp',orb:'prism-v8.webp',globe:'eyeguard-crystal.webp',portal:'rift-v8.webp',spire:'spire-v8.webp',rock:'obsidian-shard-288.webp'};
 function loadArtwork(key){if(!art[key].src)art[key].src=asset(artworkFiles[key]);}
 for (const key of Object.keys(artworkFiles)) {
   const img=new Image(); img.decoding='async'; art[key]=img;
   img.onload=()=>{for(const view of views)view.request();focusView?.request();};
 }
-const config={hero:{scale:.94,fragments:6},orb:{scale:.86,fragments:3},portal:{scale:.88,fragments:4},spire:{scale:.96,fragments:3}};
+const config={kraken:{scale:.92,fragments:5},hero:{scale:.94,fragments:6},orb:{scale:.86,fragments:3},portal:{scale:.88,fragments:4},spire:{scale:.96,fragments:3}};
 class CinematicScene {
   constructor(canvas,type,isFocus=false){
     this.canvas=canvas;this.type=type;this.isFocus=isFocus;this.ctx=canvas.getContext('2d',{alpha:true});
     this.frame=0;this.time=0;this.last=0;this.visible=false;this.mx=0;this.my=0;this.px=0;this.py=0;this.energy=0;
+    this.containmentPose=type==='kraken' ? {...containmentPoses[krakenStage]} : null;
     this.videoBlend=0; this.budget=new RenderBudget();
     this.fallback=canvas.parentElement.querySelector('.scene-fallback');
     canvas.dataset.state='cinematic-layers';
-    canvas.setAttribute('aria-label',`Animated ${({hero:'obsidian sculpture',globe:'geographic signal globe',orb:'angular crystal core',portal:'basalt rift',spire:'layered spire'})[type]} with textured layers, depth, fragments and light`);
+    canvas.setAttribute('aria-label',`Animated ${({kraken:'fractured obsidian containment lattice',hero:'obsidian sculpture',globe:'geographic signal globe',orb:'angular crystal core',portal:'basalt rift',spire:'layered spire'})[type]} with textured layers, depth, fragments and light`);
     this.resizeObserver=new ResizeObserver(()=>{this.resize();this.request();});this.resizeObserver.observe(canvas);
-    this.observer=new IntersectionObserver(([e])=>{this.visible=e.isIntersecting;if(this.visible){loadArtwork(this.type);loadArtwork('rock');this.request();}else this.stop();syncMedia();},{rootMargin:'90px'});this.observer.observe(canvas);
+    const headerHeight=isFocus ? 0 : document.querySelector('.site-header')?.offsetHeight || 0;
+    this.observer=new IntersectionObserver(([e])=>{this.visible=e.isIntersecting;if(this.visible){loadArtwork(this.type);loadArtwork('rock');this.request();}else this.stop();syncMedia();},{rootMargin:`-${headerHeight}px 0px 0px`});this.observer.observe(canvas);
     this.longitude=0; this.latitude=0;
     if (type==='globe') {
       this.drift=1; this.targetDrift=1; this.orbitAngle=0;
@@ -100,7 +110,7 @@ class CinematicScene {
     const {width, height} = this.canvas.getBoundingClientRect();
     this.w = width;
     this.h = height;
-    this.dpr = Math.min(devicePixelRatio || 1, innerWidth <= 800 ? 1.5 : 2, 2300 / Math.max(1, width, height)) * Math.max(this.type==='globe' ? .85 : .64, this.budget.scale);
+    this.dpr = Math.min(devicePixelRatio || 1, innerWidth <= 800 ? 1.5 : 2, 2300 / Math.max(1, width, height)) * Math.max(this.type==='globe' ? .8 : .64, this.budget.scale);
     const pixelWidth = Math.round(width * this.dpr);
     const pixelHeight = Math.round(height * this.dpr);
     if (this.canvas.width !== pixelWidth) this.canvas.width = pixelWidth;
@@ -109,6 +119,17 @@ class CinematicScene {
   }
   stop(){cancelAnimationFrame(this.frame);this.frame=0;this.last=0;}
   request(){if(this.visible&&!this.frame&&!document.hidden&&(this.isFocus?focus.open:!modalOpen))this.frame=requestAnimationFrame(t=>this.draw(t));}
+  artworkPlate(image, width, height) {
+    const w = Math.min(image.naturalWidth, Math.max(1, Math.round(width * this.dpr)));
+    const h = Math.min(image.naturalHeight, Math.max(1, Math.round(height * this.dpr)));
+    if (this.plate?.width === w && this.plate.height === h) return this.plate;
+    const plate = this.plate ||= document.createElement('canvas');
+    plate.width=w; plate.height=h;
+    const ctx=plate.getContext('2d');
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(image,0,0,w,h);
+    return plate;
+  }
   sprite(c,img,x,y,w,h,angle=0,alpha=1){c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha=alpha;c.drawImage(img,-w/2,-h/2,w,h);c.restore();}
   light(ctx, x, y, radius, color, strength) {
     ctx.save();
@@ -127,6 +148,11 @@ class CinematicScene {
     const follow = move ? 1 - Math.exp(-5 * elapsed) : 1;
     this.px += (this.mx - this.px) * follow;
     this.py += (this.my - this.py) * follow;
+    const pose = this.containmentPose;
+    if (pose) {
+      const destination = containmentPoses[krakenStage];
+      for (const key in destination) pose[key] += (destination[key] - pose[key]) * follow;
+    }
     const t=this.time,c=this.ctx,w=this.w,h=this.h,cfg=config[this.type],img=art[this.type];
     if(!c)return;
     if(this.type==='globe'){
@@ -163,7 +189,7 @@ class CinematicScene {
         this.nativeHero=false;
       }
     }
-    const clip=this.isFocus ? null : media[this.type],motionSource=clip?.ready?clip.video:img;
+    const clip=this.isFocus ? null : media[this.type];
     this.canvas.dataset.media=clip?.ready?'video':'artwork';
     if(clip?.ready)this.canvas.dataset.videoTime=clip.video.currentTime.toFixed(2);
     if(this.fallback)this.fallback.style.visibility='hidden';
@@ -171,7 +197,7 @@ class CinematicScene {
     const px=this.isFocus?focus.rotationY:this.px,py=this.isFocus?focus.rotationX:this.py;
     const side=Math.min(w,h),scale=Math.min(w/img.naturalWidth,h/img.naturalHeight)*cfg.scale*(this.isFocus ? focus.zoom : 1);
     const aw=img.naturalWidth*scale,ah=img.naturalHeight*scale;
-    const cx=w*.5+Math.sin(t*.17)*side*.011+px*side*(this.isFocus ? .071 : .022),cy=h*.49+Math.sin(t*.44)*side*.012+py*side*(this.isFocus ? .045 : .013);
+    const cx=w*.5+Math.sin(t*.17)*side*.011+px*side*(this.isFocus ? .071 : .022),cy=h*.49+Math.sin(t*.44)*side*.012+py*side*(this.isFocus ? .045 : .013)+(pose?.lift ?? 0)*side;
     c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,w,h);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';
     const target = this.isFocus ? focus.pulse : 0;
     this.energy += (target - this.energy) * (move && !reduced.matches ? 1 - Math.exp(-6 * elapsed) : 1);
@@ -181,17 +207,17 @@ class CinematicScene {
     // Depth-sorted rocks live on their own paths, never baked into the main art.
     const rocks=[];
     for(let i=0;i<cfg.fragments;i++){
-      const a=i*2.39996+.2,z=Math.sin(a+t*.1),radius=side*(.37+this.energy*.055),p=3.4/(3.4-z*.42);
+      const a=i*2.39996+.2,z=Math.sin(a+t*.1),radius=side*(.37+this.energy*.055+(pose?.spread ?? 0)),p=3.4/(3.4-z*.42);
       rocks.push({x:cx+Math.cos(a)*radius*p+Math.sin(t*.31+i)*side*.018,y:cy+Math.sin(a)*radius*.84+Math.cos(t*.39+i)*side*.018,z,s:side*(.08+(i%3)*.022)*p,a:i*1.91+Math.sin(t*.17+i)*.2});
     }
     const drawRock=r=>{if(art.rock.complete&&art.rock.naturalWidth)this.sprite(c,art.rock,r.x+px*r.z*side*.085,r.y+py*r.z*side*.055,r.s,r.s,r.a,r.z<0?.66:1);};
     rocks.sort((a,b)=>a.z-b.z);
-    rocks.filter(r=>r.z<0).forEach(drawRock);
+    for (const rock of rocks) if (rock.z < 0) drawRock(rock);
     // Orbital paths project through depth; their rear halves sit behind the art.
-    const rings=this.type==='hero'?2:1;
+    const rings=this.type==='hero' || pose ? 2 : 1;
     const drawRings=front=>{
       for(let k=0;k<rings;k++){
-        const tilt=[-.29,.3][k]+Math.sin(t*.11+k)*.025,rx=side*(this.type==='orb'?.47:.49),ry=rx*(k?.25:.22),a0=front?Math.PI:0;
+        const tilt=(k ? .3 : -.29)+Math.sin(t*.11+k)*.025+(pose ? pose.ring+px*.07 : 0),rx=side*(this.type==='orb'?.47:.49),ry=rx*(k?.25:.22),a0=front?Math.PI:0;
         const point=a=>{const x=Math.cos(a)*rx,y=Math.sin(a)*ry;return[cx+x*Math.cos(tilt)-y*Math.sin(tilt),cy+x*Math.sin(tilt)+y*Math.cos(tilt)];};
         c.beginPath();c.ellipse(cx,cy,rx,ry,tilt,a0,a0+Math.PI);
         c.strokeStyle=k?'rgba(151,255,227,.43)':'rgba(185,137,255,.5)';c.lineWidth=.85;c.stroke();
@@ -201,7 +227,11 @@ class CinematicScene {
     drawRings(false);
     c.save();c.translate(cx,cy);c.transform(1-Math.abs(px)*.015,py*.018,px*.045,1-Math.abs(py)*.025,0,0);
     const angle=this.type==='orb'?Math.sin(t*.12)*.07:this.type==='portal'?Math.sin(t*.15)*.06:Math.sin(t*.14)*.016;
-    c.rotate(angle);
+    c.rotate(angle+(pose?.turn ?? 0));
+    if (pose) {
+      this.light(c,side*pose.keyX,-side*.15,side*.38,'99,255,223',.16);
+      this.light(c,-side*pose.keyX,side*.16,side*.32,'154,109,255',.2);
+    }
     if (this.isFocus) {
       this.light(c,-side*.15,side*.09,side*.35,'99,255,223',.09+this.energy*.18);
       this.light(c,side*.08,side*.07,side*.4,'154,109,255',.12+this.energy*.48);
@@ -218,13 +248,16 @@ class CinematicScene {
     } else if (clip?.ready) {
       this.videoBlend = 1;
     }
-    c.drawImage(motionSource,-aw/2,-ah/2,aw,ah);
+    // Sample the full-resolution stone once at the current backing-store size.
+    const material=clip?.ready ? clip.video : this.isFocus ? img : this.artworkPlate(img,aw,ah);
+    c.drawImage(material,-aw/2,-ah/2,aw,ah);
     if (this.isFocus) {
       this.highlightPlate ||= mineralHighlights(img);
       lightSurface(c,this.highlightPlate,aw,ah,t,px,this.energy);
     }
     c.restore();
-    drawRings(true);rocks.filter(r=>r.z>=0).forEach(drawRock);
+    drawRings(true);
+    for (const rock of rocks) if (rock.z >= 0) drawRock(rock);
     c.globalCompositeOperation='screen';this.light(c,cx,cy,side*.17,'152,70,255',breath*.38);
     for(let i=0;i<38;i++){const a=i*2.39996+t*.019;const x=cx+Math.cos(a)*side*(.34+(i%5)*.025),y=cy+Math.sin(a)*side*.44;const alpha=.15+(Math.sin(t*.9+i)+1)*.16;c.fillStyle=`rgba(${i%3?'183,255,235':'198,161,255'},${alpha})`;c.fillRect(x,y,i%7?1:2,i%7?1:2);}
     c.globalCompositeOperation='source-over';
@@ -233,6 +266,11 @@ class CinematicScene {
     if(move)this.request();
   }
 }
+export function setKrakenStage(index) {
+  if (!containmentPoses[index] || index === krakenStage) return;
+  krakenStage=index;
+  for (const view of views) if (view.type === 'kraken') view.request();
+}
 export function setMotion(value){playing=value;for(const view of views){view.stop();if(!value){view.orbitInput?.stop();view.mx=view.my=view.px=view.py=0;}view.request();}syncMedia();}
 export function openSculpture(canvas){focus.open=true;focus.playing=!reduced.matches;if(!focusView)focusView=new CinematicScene(canvas,'hero',true);focusView.resize();focusView.visible=true;loadArtwork('hero');loadArtwork('rock');focusView.request();syncMedia();return{renderer:'cinematic-layers',playing:focus.playing};}
 export function closeSculpture(){focus.open=false;focusView?.stop();syncMedia();}
@@ -240,7 +278,7 @@ export function controlSculpture(values){Object.assign(focus,values);if(values.p
 export function resetSculpture(){Object.assign(focus,{zoom:1,rotationX:0,rotationY:0,speed:DEFAULT_MOTION_SPEED,pulse:0});focusView?.request();syncMedia();}
 export function initScenes(){
   document.addEventListener('portfolio:stage',e=>{signalStage=e.detail.index;for(const view of views)if(view.type==='globe')view.request();});
-  for(const [id,type]of [['heroCanvas','hero'],['orbCanvas','globe'],['aboutCanvas','portal'],['researchCanvas','orb'],['experienceCanvas','spire']]){const canvas=document.getElementById(id);if(canvas)new CinematicScene(canvas,type);}
+  for(const [id,type]of [['heroCanvas','hero'],['orbCanvas','globe'],['krakenCanvas','kraken'],['aboutCanvas','portal'],['researchCanvas','orb'],['experienceCanvas','spire']]){const canvas=document.getElementById(id);if(canvas)new CinematicScene(canvas,type);}
   document.addEventListener('portfolio:modal',e=>{modalOpen=e.detail.open;for(const view of views){view.stop();if(!modalOpen)view.request();}syncMedia();});
   document.addEventListener('visibilitychange',()=>{for(const view of views){view.stop();if(!document.hidden)view.request();}focusView?.stop();if(!document.hidden)focusView?.request();syncMedia();});
   reduced.addEventListener('change',()=>{setMotion(!reduced.matches);controlSculpture({playing:!reduced.matches});});

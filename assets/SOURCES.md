@@ -45,4 +45,4 @@ D3 Geo 3.1.1 provides spherical polygon clipping and Canvas paths. Dependency li
 
 ## Kraken containment artwork
 
-`kraken-containment.webp` is an original generated illustration art-directed against the local obsidian and prism plates. It illustrates the project concept. The CV previews in `cv/previews/` are page renders and text extracted from the two published PDFs.
+`kraken-containment.webp` is an original generated architectural basalt-and-glass lattice, art-directed against `obsidian-v8.webp`. It illustrates the project concept. The CV previews in `cv/previews/` are page renders and text extracted from the two published PDFs.

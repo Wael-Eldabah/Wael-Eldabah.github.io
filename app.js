@@ -1,6 +1,6 @@
 import {copyEmail} from './src/contact.js';
 import {bindRotation} from './src/rotation.js';
-import { DEFAULT_MOTION_SPEED } from './src/motion.js?v=11.0';
+import { DEFAULT_MOTION_SPEED } from './src/motion.js?v=11.1';
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -31,7 +31,7 @@ for (const dialog of $$('dialog')) dialogObserver.observe(dialog,{attributes:tru
 // Load the painted motion layers after the document can be read.
 let scenesPromise;
 const loadScenes = () => scenesPromise ||= (async () => {
-  try { sceneModule = await import('./dist/cinematic.js?v=11.0'); sceneModule.initScenes(); syncDialogState(); sceneModule.setMotion(playing); }
+  try { sceneModule = await import('./dist/cinematic.js?v=11.1'); sceneModule.initScenes(); sceneModule.setKrakenStage(coreStep); syncDialogState(); sceneModule.setMotion(playing); }
   catch (e) { $('#dimensionButton').hidden = true; console.warn('Artwork fallback active.', e.message); }
 })();
 if ('requestIdleCallback' in window) requestIdleCallback(loadScenes, { timeout: 600 }); else setTimeout(loadScenes, 60);
@@ -188,16 +188,23 @@ modal.addEventListener('close', () => {
 });
 modal.addEventListener('click', e => { if (e.target === modal) modal.close(); });
 $('#dimensionPause').addEventListener('click', () => { sculpturePlaying = !sculpturePlaying; syncSculptureControl(); });
-$('#speedRange').addEventListener('input', e => {
-  const speed = Number(e.target.value); $('#speedValue').textContent = `${Number(speed.toFixed(2))}×`; focusRenderer?.controlSculpture({ speed });
-});
+const speedRange = $('#speedRange');
+const speedValue = $('#speedValue');
+const speedFormat = new Intl.NumberFormat('en', {minimumFractionDigits:1, maximumFractionDigits:2});
+function setSculptureSpeed(speed) {
+  speedRange.value = String(speed);
+  speedValue.value = speedFormat.format(speed) + '×';
+  focusRenderer?.controlSculpture({speed});
+}
+setSculptureSpeed(DEFAULT_MOTION_SPEED);
+speedRange.addEventListener('input', () => setSculptureSpeed(speedRange.valueAsNumber));
 $('#zoomRange').addEventListener('input', event => {
   $('#zoomValue').textContent=event.target.value+'%';
   focusRenderer?.controlSculpture({zoom:Number(event.target.value)/100});
 });
 $('#dimensionReset').addEventListener('click', () => {
   $('#zoomRange').value='100'; $('#zoomValue').textContent='100%';
-  drag.stop(); sculptureRotation = { x: 0, y: 0 }; $('#speedRange').value = String(DEFAULT_MOTION_SPEED); $('#speedValue').textContent = `${DEFAULT_MOTION_SPEED}×`; focusRenderer?.resetSculpture();
+  drag.stop(); sculptureRotation = { x: 0, y: 0 }; setSculptureSpeed(DEFAULT_MOTION_SPEED); focusRenderer?.resetSculpture();
 });
 $('#sculpturePulse').addEventListener('click', () => { if (sculpturePlaying) focusRenderer?.controlSculpture({ pulse: 1 }); });
 reduced.addEventListener('change', () => { sculpturePlaying = !reduced.matches; syncSculptureControl(); });
@@ -206,21 +213,36 @@ $('.scene-dock').hidden = false;
 if (useReveals) document.documentElement.dataset.ready = 'true';
 
 const architecture=$('#architecture');
-const core=$('.kraken-art');
 const nodes=$$('.core-nodes button');
 const descriptions=$$('li',architecture);
-let coreStep=-1;
+const coreReadout=$('#coreReadout');
+const compactDock=matchMedia('(max-width: 800px)');
+function showCoreReading() {
+  if (compactDock.matches) coreReadout.scrollIntoView({block:'nearest', inline:'nearest', behavior:'instant'});
+}
+let coreStep=0;
 function selectCore(index) {
   if (coreStep===index) return;
-  coreStep=index;core.dataset.step=String(index);
+  coreStep=index;
+  sceneModule?.setKrakenStage(index);
   nodes.forEach((node,i)=>node.setAttribute('aria-pressed',String(i===index)));
-  $('#coreReadout strong').textContent=$('h3',descriptions[index]).textContent;
-  $('#coreReadout p').textContent=$('p',descriptions[index]).textContent;
-  $('#coreIndex').textContent=String(index+1).padStart(2,'0')+' / 04';
+  $('h3',coreReadout).textContent=$('h3',descriptions[index]).textContent;
+  $('p',coreReadout).textContent=$('p',descriptions[index]).textContent;
 }
 nodes.forEach((node,i)=>{
-  node.addEventListener('focus',()=>selectCore(i));
-  node.addEventListener('click',()=>selectCore(i));
+  node.addEventListener('focus',()=>{
+    selectCore(i);
+    if (node.matches(':focus-visible')) showCoreReading();
+  });
+  node.addEventListener('click',()=>{ selectCore(i); showCoreReading(); });
+  node.addEventListener('keydown', event => {
+    let next;
+    if (event.key==='ArrowRight') next=(i+1)%nodes.length;
+    if (event.key==='ArrowLeft') next=(i+nodes.length-1)%nodes.length;
+    if (event.key==='Home') next=0;
+    if (event.key==='End') next=nodes.length-1;
+    if (next!==undefined) { event.preventDefault(); nodes[next].focus(); }
+  });
 });
 $('.core-nodes').hidden=false;
 const showArchitecture=$('#openArchitecture');

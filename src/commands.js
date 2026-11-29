@@ -9,8 +9,8 @@ const motion = document.querySelector('#globalMotion');
 const email = document.querySelector('a[href^="mailto:"]').href.slice(7);
 const destinations = [
   ['Home', '#home'], ['Projects · EyeGuard', '#work'], ['Project · Kraken', '#kraken'],
-  ['Credentials', '#credentials'], ['About', '#about'], ['Research · EyeGuard method', '#research'],
-  ['Experience', '#experience'], ['CVs', '#cv'], ['Contact', '#contact'],
+  ['Experience', '#experience'], ['Credentials', '#credentials'], ['Research · EyeGuard method', '#research'],
+  ['About', '#about'], ['CVs', '#cv'], ['Contact', '#contact'],
   ['Open Industry CV', document.querySelector('[aria-label="View Industry CV"]').getAttribute('href')],
   ['Open Academic & Research CV', document.querySelector('[aria-label="View Academic and Research CV"]').getAttribute('href')],
   ['GitHub', document.querySelector('.contact-actions a[href*="github.com"]').href],

@@ -1,4 +1,4 @@
-import { DEFAULT_MOTION_SPEED, RenderBudget } from './src/motion.js?v=11.0';
+import { DEFAULT_MOTION_SPEED, RenderBudget } from './src/motion.js?v=11.1';
 import { credentials } from './src/credentials.js?v=8.4.1';
 // Cinematic enhancements keep navigation native and all content readable without JS.
 const $ = s => document.querySelector(s);
@@ -8,11 +8,11 @@ const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 let motion = !document.body.classList.contains('motion-paused');
 const motionButton = $('#globalMotion');
 
-const chapters = [
-  ['home', 'INTRODUCTION'], ['work', 'PROJECTS'], ['credentials', 'CREDENTIALS'],
-  ['about', 'APPROACH'], ['research', 'RESEARCH'], ['experience', 'EXPERIENCE'],
-  ['cv', 'CVs'], ['contact', 'OPEN CHANNEL']
-].map(([id, name]) => ({ element: document.getElementById(id), id, name }));
+const chapters = $$('.chapter-rail a').map(link => ({
+  id: link.hash.slice(1),
+  name: link.getAttribute('aria-label'),
+  element: document.getElementById(link.hash.slice(1))
+}));
 const scrollLine = $('#scrollLine');
 const navLinks = $$('.desktop-nav a, .mobile-nav a, .header-cv, .chapter-rail a');
 let activeChapter = -1, scrollFrame = 0;
@@ -27,8 +27,12 @@ const rail=$('.chapter-rail');
 rail.hidden=false;
 const milestones=$$('.experience-row');
 const artSections=chapters.filter(c=>c.element.querySelector('.chapter-art')).map(c=>({...c,art:c.element.querySelector('.chapter-art')}));
-const chapterTints=[[136,209,194],[123,216,207],[185,161,202],[144,183,201],[156,147,214],[145,195,186],[169,192,192],[148,221,194]];
-let tint=chapterTints[0].slice(), targetTint=tint;
+const chapterTints = {
+  home:[136,209,194], work:[123,216,207], kraken:[165,138,216],
+  experience:[145,195,186], credentials:[185,161,202], research:[156,147,214],
+  about:[144,183,201], cv:[169,192,192], contact:[148,221,194]
+};
+let tint=chapterTints.home.slice(), targetTint=tint;
 let hoveredSurface;
 function updateChapters() {
   scrollFrame = 0;
@@ -60,17 +64,20 @@ function updateChapters() {
   }
   if (current === activeChapter) return;
   activeChapter = current;
-  targetTint=chapterTints[current];
+  targetTint=chapterTints[chapters[current].id];
   requestAmbient();
   document.body.style.setProperty('--chapter-tint','rgb('+targetTint.join(',')+')');
   const nextIndex = (current + 1) % chapters.length;
   const next = chapters[nextIndex];
   $('#chapterNumber').textContent = String(nextIndex + 1).padStart(2, '0');
   $('#chapterName').textContent = next.id === 'home' ? 'Back to top' : next.name;
+  $('.dock-next-label').textContent = next.id === 'home' ? 'Top' : 'Next';
+  $('.dock-arrow').textContent = next.id === 'home' ? '↑' : '↓';
   $('#nextChapter').href = `#${next.id}`;
   $('#nextChapter').setAttribute('aria-label', `Continue to ${next.name.toLowerCase()}`);
   navLinks.forEach(a => {
-    const selected = a.hash === `#${chapters[current].id}`;
+    const projectNav = chapters[current].id === 'kraken' && a.hash === '#work' && !a.closest('.chapter-rail');
+    const selected = projectNav || a.hash === `#${chapters[current].id}`;
     a.classList.toggle('is-active', selected);
     if (selected) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
   });
@@ -219,6 +226,16 @@ let frame = 0, lastTime = 0, time = 0, width = 1, height = 1, ratio = 1;
 const ambientBudget = new RenderBudget();
 const particles = Array.from({ length: 52 }, (_, i) => ({ x: ((i * .61803398875) % 1), y: ((i * .41421356237) % 1), depth: .3 + (i % 7) / 10, phase: i * 2.39996 }));
 const smallScreen = matchMedia('(max-width: 800px)');
+const dock = $('.scene-dock');
+document.addEventListener('focusin', ({target}) => {
+  if (!smallScreen.matches || dock.contains(target) || !target.closest('main, footer')) return;
+  if (!target.matches(':is(a, button, input, select, textarea):focus-visible')) return;
+  const control = target.getBoundingClientRect();
+  const capsule = dock.getBoundingClientRect();
+  if (control.left < capsule.right && control.right > capsule.left && control.top < capsule.bottom && control.bottom > capsule.top) {
+    window.scrollBy({top: Math.ceil(control.bottom - capsule.top + 8), behavior: 'instant'});
+  }
+});
 function resizeAtmosphere() {
   stopAmbient();
   if (smallScreen.matches) {
@@ -234,7 +251,7 @@ function requestAmbient() { if (ctx && !smallScreen.matches && !frame && !docume
 function drawAtmosphere(ms) {
   frame = 0; if (document.hidden || !ctx) return;
   if (motion && lastTime) ambientBudget.sample(ms-lastTime);
-  const animateDust = motion && ambientBudget.scale === 1;
+  const animateDust = motion && !document.documentElement.classList.contains('reduced-compositing');
   const dt = lastTime ? Math.min((ms - lastTime) / 1000, .05) : 0;
   lastTime = ms;
   if (animateDust) time += dt * DEFAULT_MOTION_SPEED;
@@ -273,10 +290,18 @@ reduced.addEventListener('change', syncMotion);
 resizeAtmosphere(); syncMotion(); updateChapters();
 
 // Only continuous ambience accelerates; readable entrances and UI transitions keep their timing.
+let speedFrame = 0;
 function syncAmbientSpeed() {
-  for (const animation of document.getAnimations?.() || []) {
-    if (animation.effect?.getTiming().iterations === Infinity) animation.playbackRate = DEFAULT_MOTION_SPEED;
-  }
+  if (speedFrame) return;
+  speedFrame = requestAnimationFrame(() => {
+    speedFrame = 0;
+    for (const animation of document.getAnimations?.() || []) {
+      if (animation.effect?.getTiming().iterations === Infinity && animation.playbackRate !== DEFAULT_MOTION_SPEED) {
+        animation.updatePlaybackRate(DEFAULT_MOTION_SPEED);
+      }
+    }
+  });
 }
-requestAnimationFrame(syncAmbientSpeed);
+syncAmbientSpeed();
+document.addEventListener('animationstart', syncAmbientSpeed);
 document.addEventListener('portfolio:motion', syncAmbientSpeed);
